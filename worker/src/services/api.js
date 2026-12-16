@@ -3,11 +3,33 @@ import config from '../config/index.js';
 
 const apiClient = axios.create({
   baseURL: config.apiUrl,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
     'X-KRETEA-AUTH': config.kreteaAuthSecret
   }
 });
+
+// API_URL points at the ingest endpoint; the exists endpoint is its sibling.
+export function existsUrl(apiUrl = config.apiUrl) {
+  return (apiUrl || '').replace(/\/ingest\/?$/, '/exists');
+}
+
+// True only if the API positively says the item is known. Any error (including
+// 404 from an older API without the endpoint) -> false, i.e. old behaviour.
+export async function trendExists(sourceUrl) {
+  if (config.dryRun || !config.apiUrl) return false;
+  try {
+    const response = await axios.get(existsUrl(), {
+      params: { sourceUrl },
+      timeout: 10000,
+      headers: { 'X-KRETEA-AUTH': config.kreteaAuthSecret }
+    });
+    return response.data?.exists === true;
+  } catch {
+    return false;
+  }
+}
 
 export async function sendTrendToApi(trendData) {
   if (config.dryRun) {
@@ -20,7 +42,9 @@ export async function sendTrendToApi(trendData) {
     console.log(`Successfully sent trend to API: ${trendData.sourceUrl}`);
     return response.data;
   } catch (error) {
-    if (error.response) {
+    if (error.response && error.response.status === 409) {
+      console.info(`Already exists (409), skipped: ${trendData.sourceUrl}`);
+    } else if (error.response) {
       console.error(`API Error when sending ${trendData.sourceUrl} - Status: ${error.response.status}`);
     } else if (error.request) {
       console.error(`No response received from API for ${trendData.sourceUrl}. Ensure backend is running.`);

@@ -1,0 +1,8 @@
+kretea:
+  auth:
+    secret: test-secret
+  rate-limit:
+    capacity: 1000
+    minutes: 1
+cors:
+  allowed-origin: http://localhost:3000

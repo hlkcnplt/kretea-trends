@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
@@ -33,6 +34,7 @@ public class Trend {
     private String title;
 
     @ElementCollection
+    @BatchSize(size = 50)
     @CollectionTable(
         name = "trend_style_tags",
         joinColumns = @JoinColumn(name = "trend_id"),
@@ -44,6 +46,7 @@ public class Trend {
     private List<String> styleTags;
 
     @ElementCollection
+    @BatchSize(size = 50)
     @CollectionTable(
         name = "trend_primary_colors",
         joinColumns = @JoinColumn(name = "trend_id"),

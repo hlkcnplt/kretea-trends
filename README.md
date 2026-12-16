@@ -9,7 +9,7 @@ Three services work together:
 | Service | Stack | Role |
 |---|---|---|
 | `api` | Java 17, Spring Boot 3 | Ingests, stores, and serves trend data via REST |
-| `worker` | Node.js 20, Puppeteer | Scrapes Awwwards, Mobbin, and Behance on a 24h schedule |
+| `worker` | Node.js 20, Puppeteer | Scrapes Awwwards, Dribbble, and Behance on a 24h schedule |
 | `postgres` | PostgreSQL 15 | Persistent storage |
 
 The worker scrapes visual sources, runs each image through a local LLM (via an OpenAI-compatible endpoint like LM Studio or Ollama) to extract style tags and dominant colors, then POSTs results to the API.
@@ -19,8 +19,11 @@ The worker scrapes visual sources, runs each image through a local LLM (via an O
 ```
 POST /v1/trends/ingest     — Worker → API. Requires X-KRETEA-AUTH header.
 GET  /v1/trends            — Paginated trend list. Supports ?page=&size=
-GET  /v1/trends/search     — Filter by tag. Requires ?tag=
+GET  /v1/trends/search     — Case-insensitive partial match on style tags. Requires ?tag=
+GET  /v1/trends/exists     — Worker → API. ?sourceUrl=... → {"exists": true|false}. Requires X-KRETEA-AUTH.
 ```
+
+`page` must be >= 0 and `size` between 1 and 100, otherwise the API answers 400. The worker calls `/exists` before the (costly) AI step and skips items that are already stored; if the call fails or the API is older, it falls back to ingesting as before.
 
 ## Running locally
 
@@ -59,6 +62,9 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 | `AI_MODEL_URL` | Base URL of the LLM server | `http://127.0.0.1:1234` |
 | `AI_MODEL_NAME` | Model identifier | — |
 | `AI_API_KEY` | API key (`no-key` for local) | `no-key` |
+| `DRY_RUN` | `true` to skip API calls (API_URL/secret then optional) | `false` |
+
+`API_URL` and `KRETEA_AUTH_SECRET` are required unless `DRY_RUN=true`; the worker exits with a clear message otherwise.
 
 ### API (environment or Render dashboard)
 
@@ -70,10 +76,19 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 | `KRETEA_AUTH_SECRET` | Shared secret (must match worker) |
 | `SPRING_PROFILES_ACTIVE` | `local` or `prod` |
 
+## Tests
+
+```bash
+cd api && mvn test        # MockMvc web-layer tests + H2 repository tests
+cd worker && npm test     # node:test unit tests (tags, srcset, env parsing)
+```
+
+CI (`.github/workflows/ci.yml`) runs both on push and pull requests.
+
 ## Security
 
-- The `/ingest` endpoint is protected by a `X-KRETEA-AUTH` header check. Requests without the correct secret get a 401.
-- GET endpoints are rate-limited per IP (100 req/min by default).
+- `/ingest` and `/exists` are protected by a `X-KRETEA-AUTH` header check. Requests without the correct secret get a 401.
+- GET endpoints are rate-limited per IP (100 req/min by default). The client IP is taken from `X-Forwarded-For`, which is only trustworthy behind a proxy that overwrites it.
 - CORS is locked to `https://trends.kretea.com` in production, `http://localhost:3000` in local profile.
 
 ## Project structure
@@ -95,8 +110,9 @@ kretea-trends/
 │       └── application-prod.yml
 ├── worker/               Node.js scraper
 │   └── src/
-│       ├── scrapers/     awwwards.js, mobbin.js, behance.js
+│       ├── scrapers/     awwwards.js, dribbble.js, behance.js
 │       ├── services/     api.js, intelligence.js
+│       ├── lib/          tags.js, srcset.js, env.js (pure logic, tested)
 │       └── config/       index.js
 └── docker-compose.yml
 ```

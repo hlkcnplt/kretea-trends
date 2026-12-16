@@ -1,8 +1,8 @@
 import { scrapeAwwwards } from "./scrapers/awwwards.js";
 import { scrapeDribbble } from "./scrapers/dribbble.js";
 import { scrapeBehance } from "./scrapers/behance.js";
-import { sendTrendToApi } from "./services/api.js";
-import config from "./config/index.js";
+import { sendTrendToApi, trendExists } from "./services/api.js";
+import config, { validateConfig } from "./config/index.js";
 
 import {
   initIntelligence,
@@ -10,24 +10,35 @@ import {
   generateDesignTags,
 } from "./services/intelligence.js";
 
+async function processTrend(trend, label) {
+  console.log(`${label} Processing: ${trend.sourceUrl}`);
+  if (await trendExists(trend.sourceUrl)) {
+    console.log("  - Already known, skipping AI work.");
+    return;
+  }
+  if (trend.imageUrl) {
+    console.log("  - Extracting colors and AI tags (this may take a while)...");
+    trend.primaryColors = await extractColors(trend.imageUrl);
+    trend.styleTags = await generateDesignTags(trend.imageUrl);
+  }
+  await sendTrendToApi(trend);
+}
+
 async function processSource(scraperFunction) {
+  let trends;
   try {
-    const trends = await scraperFunction();
-    for (let i = 0; i < trends.length; i++) {
-      const trend = trends[i];
-      console.log(`[${i + 1}/${trends.length}] Processing: ${trend.sourceUrl}`);
-      if (trend.imageUrl) {
-        process.stdout.write(
-          `  - Extracting colors and AI tags (this may take a while)... `,
-        );
-        trend.primaryColors = await extractColors(trend.imageUrl);
-        trend.styleTags = await generateDesignTags(trend.imageUrl);
-        console.log(`Done!`);
-      }
-      await sendTrendToApi(trend);
-    }
+    trends = await scraperFunction();
   } catch (error) {
-    console.error("Error processing source:", error);
+    console.error("Error scraping source:", error);
+    return;
+  }
+  for (let i = 0; i < trends.length; i++) {
+    try {
+      await processTrend(trends[i], `[${i + 1}/${trends.length}]`);
+    } catch (error) {
+      // One failing item must not stop the rest of its source
+      console.error(`Error processing ${trends[i].sourceUrl}:`, error.message);
+    }
   }
 }
 
@@ -40,17 +51,23 @@ async function runAllScrapers() {
 }
 
 async function main() {
+  validateConfig();
   console.log("KRETEA-TRENDS Worker initialized.");
   await initIntelligence();
-  await runAllScrapers();
 
-  console.log(`Scheduling next run in ${config.scheduleIntervalMs}ms...`);
-  setInterval(async () => {
-    await runAllScrapers();
-  }, config.scheduleIntervalMs);
+  // Schedule the next run only after the previous one finished (no overlap).
+  for (;;) {
+    try {
+      await runAllScrapers();
+    } catch (err) {
+      console.error("Scraper job failed:", err);
+    }
+    console.log(`Scheduling next run in ${config.scheduleIntervalMs}ms...`);
+    await new Promise((resolve) => setTimeout(resolve, config.scheduleIntervalMs));
+  }
 }
 
 main().catch((err) => {
-  console.error("Fatal error during startup:", err);
+  console.error("Fatal error during startup:", err.message);
   process.exit(1);
 });

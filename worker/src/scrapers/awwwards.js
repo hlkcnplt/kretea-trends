@@ -1,4 +1,5 @@
 import puppeteer from 'puppeteer';
+import { pickImageUrl } from '../lib/srcset.js';
 
 export async function scrapeAwwwards() {
   console.log('Starting Awwwards Scraper...');
@@ -27,10 +28,7 @@ export async function scrapeAwwwards() {
          
          if (!img || !linkUrl) return null;
          
-         let imageUrl = img.getAttribute('data-srcset') || img.getAttribute('srcset') || img.src;
-         if (imageUrl && imageUrl.includes('1x')) {
-           imageUrl = imageUrl.split('1x')[0].trim();
-         }
+         const imageUrl = img.getAttribute('data-srcset') || img.getAttribute('srcset') || img.src;
          
          return {
            title: img.alt || 'Awwwards Design',
@@ -41,10 +39,11 @@ export async function scrapeAwwwards() {
      }).then(items => items.filter(Boolean));
 
     for (const item of items.filter(Boolean)) {
-      if (item.url && item.image) {
+      const imageUrl = pickImageUrl(item.image, page.url());
+      if (item.url && imageUrl) {
         trends.push({
           sourceUrl: item.url,
-          imageUrl: item.image,
+          imageUrl,
           title: item.title,
           styleTags: [],
           primaryColors: []

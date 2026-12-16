@@ -37,3 +37,7 @@ api/pom.xml.next
 # ====== Docker ======
 docker-compose.override.yml
 .docker-sync/
+
+# Keep the example env file tracked
+!.env.example
+!worker/.env.example

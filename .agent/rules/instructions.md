@@ -14,7 +14,7 @@ trigger: always_on
 
 ## 1. Scraper Specifications (Node.js)
 
-- **Target Sources:** Awwwards (Web), Mobbin (Mobile), Behance (Visuals).
+- **Target Sources:** Awwwards (Web), Dribbble (UI shots), Behance (Visuals).
 - **Execution:** Headless browser crawls. Extract image blobs/URLs and CSS metadata.
 - **Payload:** Send raw data to the Spring Boot `/ingest` endpoint.
 
@@ -29,7 +29,8 @@ trigger: always_on
 - **Endpoint Structure:**
   - `POST /v1/trends/ingest`: Receives data from the scraper.
   - `GET /v1/trends`: Returns paginated trend objects for the main Kretea frontend.
-  - `GET /v1/trends/search?tag=...`: Filter trends by style or color.
+  - `GET /v1/trends/search?tag=...`: Filter trends by style tag (case-insensitive partial match).
+  - `GET /v1/trends/exists?sourceUrl=...`: Auth-protected; lets the worker skip known items before AI work.
 - **Data Model:**
   - `TrendID`, `SourceURL`, `ImageURL`, `StyleTags[]`, `PrimaryColors[]`, `CreatedAt`.
 

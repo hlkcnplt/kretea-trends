@@ -1,6 +1,7 @@
 import Vibrant from 'node-vibrant';
 import axios from 'axios';
 import config from '../config/index.js';
+import { normalizeTags, FALLBACK_TAGS } from '../lib/tags.js';
 
 let aiModelUrl = config.aiModelUrl;
 let aiModelName = config.aiModelName;
@@ -89,13 +90,13 @@ export async function generateDesignTags(imageUrl) {
       text = text.replace(/```json/g, '').replace(/```/g, '').trim();
     }
     
-    return JSON.parse(text);
+    return normalizeTags(JSON.parse(text));
   } catch (error) {
     if (error.response) {
       console.error(`Local AI error [${error.response.status}]:`, error.response.data);
     } else {
       console.error('Local AI error:', error.message);
     }
-    return ['Uncategorized'];
+    return [...FALLBACK_TAGS];
   }
 }
