@@ -27,6 +27,8 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/kreteatrends
       SPRING_DATASOURCE_USERNAME: kretea
+      # The prod profile validates the schema; let Hibernate create it on a fresh database.
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       KRETEA_AUTH_SECRET: ${KRETEA_AUTH_SECRET:?set in .env}
       JAVA_OPTS: -Xmx256m -Xss512k -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1

@@ -12,7 +12,7 @@ sudo docker compose up -d --build
 
 Update: `git pull && sudo docker compose up -d --build`.
 
-Restore a dump into the database:
+The API creates its tables on first start (Hibernate `ddl-auto=update`). To restore a dump instead:
 
 ```bash
 sudo docker compose exec -T postgres psql -U kretea -d kreteatrends < dump.sql
