@@ -22,4 +22,5 @@ ENV PORT=8080
 EXPOSE 8080
 
 # Run the application using the PORT environment variable provided by the host
-ENTRYPOINT ["java", "-Xmx512m", "-Dserver.port=${PORT}", "-Djava.security.egd=file:/dev/./urandom", "-jar", "app.jar"]
+ENV JAVA_OPTS="-Xmx512m"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dserver.port=${PORT} -Djava.security.egd=file:/dev/./urandom -jar app.jar"]

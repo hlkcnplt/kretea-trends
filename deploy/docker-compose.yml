@@ -1,0 +1,55 @@
+# Production stack for one small VM (1 GB RAM + swap): Postgres, API, Caddy.
+# Secrets come from deploy/.env (see .env.example). The worker runs elsewhere.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kreteatrends
+      POSTGRES_USER: kretea
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    command: >
+      postgres -c shared_buffers=64MB -c work_mem=2MB
+      -c maintenance_work_mem=32MB -c max_connections=20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kretea -d kreteatrends"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+
+  api:
+    build: ../api
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/kreteatrends
+      SPRING_DATASOURCE_USERNAME: kretea
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      KRETEA_AUTH_SECRET: ${KRETEA_AUTH_SECRET:?set in .env}
+      JAVA_OPTS: -Xmx256m -Xss512k -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 512m
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_HOST: ${API_HOST:?set in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - api
+    mem_limit: 64m
+
+volumes:
+  pgdata:
+  caddy_data:
