@@ -31,8 +31,9 @@ GET  /v1/trends/exists     — Worker → API. ?sourceUrl=... → {"exists": tru
 Production is serverless and costs nothing at this scale: the Rust API in [`api-rs/`](api-rs) runs
 on AWS Lambda behind a Function URL, with data in one DynamoDB table whose provisioned capacity sits
 inside the always-free limits (it throttles instead of billing). Everything is defined in
-CloudFormation in [`deploy/aws/`](deploy/aws/README.md). The worker runs on a separate machine next
-to the local LLM and posts to the public API.
+CloudFormation in [`deploy/aws/`](deploy/aws/README.md). The worker runs there too: once a week a
+Lambda function runs the RSS pipeline and tags images with Amazon Bedrock (a few cents a month);
+locally it can still run against a local LLM.
 
 [`deploy/`](deploy/README.md) still holds a Docker Compose stack (Postgres, the Java API, Caddy and
 nightly backups) for anyone who wants to self-host on one VM.
@@ -74,6 +75,11 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 | `AI_MODEL_URL` | Base URL of the LLM server | `http://127.0.0.1:1234` |
 | `AI_MODEL_NAME` | Model identifier | — |
 | `AI_API_KEY` | API key (`no-key` for local) | `no-key` |
+| `AI_PROVIDER` | `openai-compatible` (local LLM above) or `bedrock` (Amazon Bedrock Converse API) | `openai-compatible` |
+| `BEDROCK_MODEL_ID` | Bedrock model or inference profile id, required for `bedrock` | — |
+| `BEDROCK_REGION` | Bedrock region (falls back to `AWS_REGION`) | `eu-north-1` |
+| `BEDROCK_MAX_RPM` | Client-side pacing of Bedrock calls per minute; `0` = unpaced | `18` |
+| `MAX_NEW_ITEMS_PER_RUN` | Max. new items analysed per run; `0` = no limit | `0` |
 | `DRY_RUN` | `true` to skip API calls (API_URL/secret then optional) | `false` |
 
 | `RUN_ONCE` | `true` to exit after one run instead of looping | `false` |

@@ -49,7 +49,8 @@ export function createOpenAiCompatibleTagger(config, { http = axios } = {}) {
         }, { timeout: 30000, headers });
         usage.inputTokens += response.data.usage?.prompt_tokens ?? 0;
         usage.outputTokens += response.data.usage?.completion_tokens ?? 0;
-        return countFallback(usage, parseTagText(response.data.choices?.[0]?.message?.content));
+        const text = response.data.choices?.[0]?.message?.content;
+        return countFallback(usage, parseTagText(text), text);
       } catch (error) {
         usage.failures++;
         if (error.response) {
@@ -118,7 +119,7 @@ export function createBedrockTagger(config, { client, throttle = createRateLimit
         usage.inputTokens += response.usage?.inputTokens ?? 0;
         usage.outputTokens += response.usage?.outputTokens ?? 0;
         const text = response.output?.message?.content?.find((c) => typeof c.text === 'string')?.text;
-        return countFallback(usage, parseTagText(text));
+        return countFallback(usage, parseTagText(text), text);
       } catch (error) {
         usage.failures++;
         console.error(`Bedrock error [${error.name}]:`, error.message);
@@ -128,7 +129,10 @@ export function createBedrockTagger(config, { client, throttle = createRateLimit
   };
 }
 
-function countFallback(usage, tags) {
-  if (tags.length === 1 && tags[0] === FALLBACK_TAGS[0]) usage.failures++;
+function countFallback(usage, tags, text) {
+  if (tags.length === 1 && tags[0] === FALLBACK_TAGS[0]) {
+    usage.failures++;
+    console.warn(`  - Unusable AI answer: ${String(text).slice(0, 200)}`);
+  }
   return tags;
 }

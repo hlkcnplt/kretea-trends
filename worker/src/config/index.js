@@ -15,7 +15,7 @@ const config = {
   bedrockModelId: process.env.BEDROCK_MODEL_ID,
   bedrockRegion: process.env.BEDROCK_REGION || process.env.AWS_REGION || "eu-north-1",
   // Client-side pacing below the account's requests-per-minute quota; 0 = unpaced.
-  bedrockMaxRpm: Math.max(0, parseInt(process.env.BEDROCK_MAX_RPM) || 18),
+  bedrockMaxRpm: Math.max(0, parseInt(process.env.BEDROCK_MAX_RPM ?? "18", 10) || 0),
   dryRun: parseBool(process.env.DRY_RUN, false),
   // Exit after a single run instead of looping on SCHEDULE_INTERVAL_MS (cron, manual runs).
   runOnce: parseBool(process.env.RUN_ONCE, false),

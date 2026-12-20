@@ -20,7 +20,7 @@ export function normalizeTags(raw, { max = 3, maxLength = 40 } = {}) {
 }
 
 // One prompt for every AI provider, so local and Lambda runs tag alike.
-export const TAG_PROMPT = 'Output strictly a raw JSON array of exactly 3 popular UI/UX web design style tags in Title Case identifying the aesthetics in this image. No markdown, no introduction.';
+export const TAG_PROMPT = 'Output strictly a raw JSON array of exactly 3 popular UI/UX web design style tags in Title Case identifying the aesthetics in this image, as plain strings, e.g. ["Bento Grid", "Dark Mode", "Bold Typography"]. No objects, no markdown, no introduction.';
 
 // Model text -> normalized tags. Tolerates code fences or prose around the
 // array; anything unparseable yields FALLBACK_TAGS.
