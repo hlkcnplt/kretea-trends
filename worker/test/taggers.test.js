@@ -85,3 +85,17 @@ test('openai-compatible tagger: same prompt, parses chat completion', async () =
   assert.match(posts[0].body.messages[0].content[0].text, /Title Case/);
   assert.equal(tagger.usage.inputTokens, 10);
 });
+
+test('createRateLimiter: spaces calls by 60s / maxRpm', async () => {
+  let t = 0;
+  const waits = [];
+  const limit = (await import('../src/services/taggers.js')).createRateLimiter(20, {
+    now: () => t,
+    sleep: async (ms) => { waits.push(ms); t += ms; },
+  });
+  await limit(); await limit(); await limit();
+  assert.deepEqual(waits, [3000, 3000]);
+  t += 10000; // idle longer than the interval: no wait
+  await limit();
+  assert.deepEqual(waits, [3000, 3000]);
+});

@@ -68,13 +68,25 @@ const CONVERSE_FORMATS = { 'image/jpeg': 'jpeg', 'image/jpg': 'jpeg', 'image/png
 // Converse limit per image is 3.75 MB; bigger images are skipped, not resized.
 export const MAX_CONVERSE_IMAGE_BYTES = 3.75 * 1024 * 1024;
 
-export function createBedrockTagger(config, { client } = {}) {
+// Spaces calls so at most maxRpm start per minute (Bedrock on-demand quotas are
+// per minute and low on new accounts, e.g. 20 for Nova Lite cross-region).
+export function createRateLimiter(maxRpm, { now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const intervalMs = maxRpm > 0 ? 60000 / maxRpm : 0;
+  let nextAt = 0;
+  return async () => {
+    const wait = nextAt - now();
+    nextAt = Math.max(nextAt, now()) + intervalMs;
+    if (wait > 0) await sleep(wait);
+  };
+}
+
+export function createBedrockTagger(config, { client, throttle = createRateLimiter(config.bedrockMaxRpm ?? 0) } = {}) {
   if (!config.bedrockModelId) throw new Error('BEDROCK_MODEL_ID is required when AI_PROVIDER=bedrock.');
   const usage = newUsage();
   let clientPromise = client ? Promise.resolve(client) : null;
   // Loaded lazily so local runs with the default provider never load the AWS SDK.
   const getClient = () => (clientPromise ??= import('@aws-sdk/client-bedrock-runtime')
-    .then(({ BedrockRuntimeClient }) => new BedrockRuntimeClient({ region: config.bedrockRegion, maxAttempts: 3 })));
+    .then(({ BedrockRuntimeClient }) => new BedrockRuntimeClient({ region: config.bedrockRegion, maxAttempts: 5, retryMode: 'adaptive' })));
 
   return {
     name: `bedrock ${config.bedrockModelId} (${config.bedrockRegion})`,
@@ -90,6 +102,7 @@ export function createBedrockTagger(config, { client } = {}) {
       try {
         const { ConverseCommand } = await import('@aws-sdk/client-bedrock-runtime');
         const bedrock = await getClient();
+        await throttle();
         const response = await bedrock.send(new ConverseCommand({
           modelId: config.bedrockModelId,
           messages: [{
