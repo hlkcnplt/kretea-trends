@@ -1,0 +1,166 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  kretea-trends weekly ingest: the worker's RSS pipeline as a Node.js Lambda (arm64), tagging
+  images with Amazon Bedrock, started once a week by EventBridge Scheduler. No VPC, NAT,
+  Secrets Manager, SSM or reserved concurrency. Lambda and Scheduler usage stays inside the
+  free limits; Bedrock tokens are the only cost (a few cents a month).
+
+Parameters:
+  AuthSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: Shared secret sent to the API in X-KRETEA-AUTH (same value as the API stack).
+  ApiUrl:
+    Type: String
+    AllowedPattern: "^https://.+/ingest$"
+    Description: Full ingest URL of the API, e.g. https://<id>.lambda-url.eu-north-1.on.aws/v1/trends/ingest
+  CodeBucket:
+    Type: String
+    Description: Bucket holding the Lambda zip (from the artifacts stack).
+  CodeKey:
+    Type: String
+    Description: Object key of the Lambda zip (content hash in the name forces an update).
+  BedrockProfileId:
+    Type: String
+    Default: eu.amazon.nova-lite-v1:0
+    Description: Bedrock cross-region inference profile the tagger calls.
+  BedrockFoundationModelId:
+    Type: String
+    Default: amazon.nova-lite-v1:0
+    Description: Foundation model behind BedrockProfileId (needed for the IAM policy).
+  MaxNewItemsPerRun:
+    Type: Number
+    Default: 60
+    MinValue: 1
+  ScheduleExpression:
+    Type: String
+    Default: cron(0 6 ? * MON *)
+    Description: When the ingest runs (UTC).
+  ScheduleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/kretea-trends-ingest
+      RetentionInDays: 7
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: kretea-trends-ingest
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${LogGroup.Arn}"
+              # Converse via a cross-region inference profile: the profile itself plus the
+              # foundation model in whichever region the profile routes to, only through it.
+              - Sid: InvokeProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockProfileId}"
+              - Sid: InvokeModelViaProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/${BedrockFoundationModelId}"
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockProfileId}"
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: kretea-trends-ingest
+      Description: kretea-trends weekly RSS ingest with Bedrock tagging
+      Runtime: nodejs24.x
+      Handler: index.handler
+      Architectures: [arm64]
+      MemorySize: 512
+      Timeout: 600
+      Role: !GetAtt FunctionRole.Arn
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+        LogFormat: Text
+      Environment:
+        Variables:
+          API_URL: !Ref ApiUrl
+          KRETEA_AUTH_SECRET: !Ref AuthSecret
+          AI_PROVIDER: bedrock
+          BEDROCK_MODEL_ID: !Ref BedrockProfileId
+          MAX_NEW_ITEMS_PER_RUN: !Ref MaxNewItemsPerRun
+          RSS_MAX_ITEMS_PER_SOURCE: "50"
+          # Below the 20 requests/minute cross-region quota of a new account.
+          BEDROCK_MAX_RPM: "18"
+
+  # The run is idempotent (exists check), but a retried 10-minute run would only add cost:
+  # no async retries; the next weekly run picks up whatever was missed.
+  EventInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Function
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 3600
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-ingest
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt Function.Arn
+                  - !Sub "${Function.Arn}:*"
+
+  Schedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: kretea-trends-ingest-weekly
+      Description: Weekly kretea-trends RSS ingest
+      ScheduleExpression: !Ref ScheduleExpression
+      ScheduleExpressionTimezone: UTC
+      State: !Ref ScheduleState
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt Function.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+          MaximumEventAgeInSeconds: 3600
+
+Outputs:
+  FunctionName:
+    Value: !Ref Function
+  ScheduleName:
+    Value: !Ref Schedule

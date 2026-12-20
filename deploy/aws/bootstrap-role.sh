@@ -42,13 +42,19 @@ cat > policy.json <<EOF
       "Sid": "Lambda",
       "Effect": "Allow",
       "Action": "lambda:*",
-      "Resource": "arn:aws:lambda:$REGION:$ACCOUNT:function:kretea-trends-api*"
+      "Resource": [
+        "arn:aws:lambda:$REGION:$ACCOUNT:function:kretea-trends-api*",
+        "arn:aws:lambda:$REGION:$ACCOUNT:function:kretea-trends-ingest*"
+      ]
     },
     {
       "Sid": "Logs",
       "Effect": "Allow",
       "Action": "logs:*",
-      "Resource": "arn:aws:logs:$REGION:$ACCOUNT:log-group:/aws/lambda/kretea-trends-api*"
+      "Resource": [
+        "arn:aws:logs:$REGION:$ACCOUNT:log-group:/aws/lambda/kretea-trends-api*",
+        "arn:aws:logs:$REGION:$ACCOUNT:log-group:/aws/lambda/kretea-trends-ingest*"
+      ]
     },
     {
       "Sid": "LogsDescribe",
@@ -65,7 +71,20 @@ cat > policy.json <<EOF
         "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
         "iam:TagRole", "iam:UntagRole", "iam:PassRole"
       ],
-      "Resource": "arn:aws:iam::$ACCOUNT:role/kretea-trends-api-*"
+      "Resource": [
+        "arn:aws:iam::$ACCOUNT:role/kretea-trends-api-*",
+        "arn:aws:iam::$ACCOUNT:role/kretea-trends-ingest-*"
+      ]
+    },
+    {
+      "Sid": "Schedule",
+      "Effect": "Allow",
+      "Action": [
+        "scheduler:CreateSchedule", "scheduler:GetSchedule", "scheduler:UpdateSchedule",
+        "scheduler:DeleteSchedule", "scheduler:TagResource", "scheduler:UntagResource",
+        "scheduler:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:scheduler:$REGION:$ACCOUNT:schedule/default/kretea-trends-ingest*"
     },
     {
       "Sid": "Artifacts",
