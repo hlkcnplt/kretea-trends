@@ -13,7 +13,8 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
-@Table(name = "trends")
+// Feed and search pages are ordered by creation time, newest first.
+@Table(name = "trends", indexes = @Index(name = "idx_trends_created_at", columnList = "created_at"))
 @Data
 @Builder
 @NoArgsConstructor
