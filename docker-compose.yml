@@ -22,6 +22,9 @@ services:
     build:
       context: ./worker
       dockerfile: Dockerfile
+      # slim (default, RSS only) or chrome (adds Chromium for ENABLE_PUPPETEER_SCRAPERS=true)
+      target: ${WORKER_TARGET:-slim}
+    init: true
     environment:
       - API_URL=http://api:8080/v1/trends/ingest
       - KRETEA_AUTH_SECRET=${KRETEA_AUTH_SECRET:-default_secret_dev}
@@ -29,6 +32,7 @@ services:
       - AI_MODEL_URL=${AI_MODEL_URL:-http://host.docker.internal:1234}
       - AI_MODEL_NAME=${AI_MODEL_NAME:-}
       - AI_API_KEY=${AI_API_KEY:-no-key}
+      - ENABLE_PUPPETEER_SCRAPERS=${ENABLE_PUPPETEER_SCRAPERS:-false}
     depends_on:
       - api
     networks:

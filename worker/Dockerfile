@@ -1,33 +1,40 @@
-FROM node:20-slim
+# syntax=docker/dockerfile:1
+#
+# Default target (slim): RSS-only worker, no browser, runs as the non-root `node` user.
+#   docker build -t kretea-worker ./worker
+# Optional target (chrome): adds Debian's Chromium for ENABLE_PUPPETEER_SCRAPERS=true.
+#   docker build --target chrome -t kretea-worker:chrome ./worker
+# Run with --init (compose: `init: true`) so SIGTERM/SIGINT stop the process promptly.
 
-# Install latest chrome dev package and fonts to support major charsets (Chinese, Japanese, Arabic, Hebrew, Thai and a few others)
-# Note: this installs the necessary libs to make the bundled version of Chromium that Puppeteer
-# installs, work.
-RUN apt-get update \
-    && apt-get install -y wget gnupg \
-    && wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | apt-key add - \
-    && sh -c 'echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' \
-    && apt-get update \
-    && apt-get install -y google-chrome-stable fonts-ipafont-gothic fonts-wqy-zenhei fonts-thai-tlwg fonts-kacst fonts-freefont-ttf libxss1 \
-      --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+ARG NODE_VERSION=24
 
-# If running Docker >= 1.13.0 use docker run's --init arg to reap zombie processes, otherwise
-# uncomment the following lines to have `dumb-init` as PID 1
-# ADD https://github.com/Yelp/dumb-init/releases/download/v1.2.2/dumb-init_1.2.2_x86_64 /usr/local/bin/dumb-init
-# RUN chmod +x /usr/local/bin/dumb-init
-# ENTRYPOINT ["dumb-init", "--"]
-
-# Uncomment to skip the chromium download when installing puppeteer. If you do,
-# you'll need to launch puppeteer with:
-#     browser.launch({executablePath: 'google-chrome-stable'})
-# ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD true
-
+FROM node:${NODE_VERSION}-slim AS deps
 WORKDIR /app
+# puppeteer stays a regular dependency (the opt-in scrapers import it), but never downloads a browser here.
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
-COPY package.json package-lock.json* ./
-RUN npm install
+FROM node:${NODE_VERSION}-slim AS app
+ENV NODE_ENV=production \
+    PUPPETEER_SKIP_DOWNLOAD=true
+WORKDIR /app
+# Files stay root-owned (read-only for the app); the worker writes nothing to disk.
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY src ./src
+USER node
+CMD ["node", "src/index.js"]
 
-COPY . .
+FROM app AS chrome
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends chromium \
+       fonts-ipafont-gothic fonts-wqy-zenhei fonts-thai-tlwg fonts-freefont-ttf \
+    && rm -rf /var/lib/apt/lists/*
+# Still opt-in: set ENABLE_PUPPETEER_SCRAPERS=true at run time.
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+USER node
 
-CMD ["npm", "start"]
+# Last stage = default target.
+FROM app AS slim

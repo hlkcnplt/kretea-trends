@@ -10,7 +10,7 @@ Three services work together:
 |---|---|---|
 | `api-rs` | Rust on AWS Lambda (arm64) | Production API: ingests, stores and serves trend data via REST |
 | DynamoDB | AWS, provisioned within the always-free tier | Production storage |
-| `worker` | Node.js 20 | Reads design-gallery RSS feeds on a 24h schedule (legacy Puppeteer scrapers opt-in) |
+| `worker` | Node.js 24 | Reads design-gallery RSS feeds on a 24h schedule (legacy Puppeteer scrapers opt-in) |
 | `api` + Postgres | Java 17, Spring Boot 3, PostgreSQL 17 | The original API; kept for local development and self-hosting with `deploy/` |
 
 The worker reads the official RSS feeds of design galleries, runs each image through a local LLM (via an OpenAI-compatible endpoint like LM Studio or Ollama) to extract style tags and dominant colors, then POSTs results to the API.
@@ -52,6 +52,26 @@ docker compose up --build
 
 The API will be available at `http://localhost:8080`.
 
+### Worker image
+
+[`worker/Dockerfile`](worker/Dockerfile) builds a slim Node 24 image by default: production dependencies only
+(`npm ci --omit=dev`), no browser (`PUPPETEER_SKIP_DOWNLOAD`), running as the non-root `node` user. A dry run
+needs no secrets:
+
+```bash
+docker build -t kretea-worker ./worker
+docker run --rm --init -e DRY_RUN=true -e RUN_ONCE=true -e RSS_MAX_ITEMS_PER_SOURCE=1 kretea-worker
+```
+
+The legacy Puppeteer scrapers need a browser. Build the `chrome` target (adds Debian's Chromium and CJK/Thai
+fonts) and enable them explicitly; with Compose, set `WORKER_TARGET=chrome` and `ENABLE_PUPPETEER_SCRAPERS=true`.
+Enabling them without a browser stops the worker at startup with a message saying so.
+
+```bash
+docker build --target chrome -t kretea-worker:chrome ./worker
+docker run --rm --init -e ENABLE_PUPPETEER_SCRAPERS=true --env-file worker/.env kretea-worker:chrome
+```
+
 ### Worker only (no Docker)
 
 ```bash
@@ -85,7 +105,7 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 | `RUN_ONCE` | `true` to exit after one run instead of looping | `false` |
 | `RSS_SOURCES` | Comma-separated feed names (see below); empty = all | all |
 | `RSS_MAX_ITEMS_PER_SOURCE` | Newest items taken per feed and run | `15` |
-| `ENABLE_PUPPETEER_SCRAPERS` | `true` to also run the Chromium scrapers in `src/scrapers` | `false` |
+| `ENABLE_PUPPETEER_SCRAPERS` | `true` to also run the Chromium scrapers in `src/scrapers` (Docker: needs the `chrome` target) | `false` |
 
 `API_URL` and `KRETEA_AUTH_SECRET` are required unless `DRY_RUN=true`; the worker exits with a clear message otherwise.
 
