@@ -1,0 +1,157 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  kretea-trends API: Rust Lambda (arm64) behind a Function URL, DynamoDB with provisioned
+  capacity. Sized to stay inside the AWS always-free limits (Lambda 1M requests and
+  400k GB-s per month; DynamoDB 25 GB, 25 RCU and 25 WCU in total). No API Gateway, VPC,
+  NAT, Secrets Manager, X-Ray, auto scaling or reserved/provisioned concurrency.
+
+Parameters:
+  AuthSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 16
+    Description: Shared secret the worker sends in X-KRETEA-AUTH.
+  CodeBucket:
+    Type: String
+    Description: Bucket holding the Lambda zip (from the artifacts stack).
+  CodeKey:
+    Type: String
+    Description: Object key of the Lambda zip (content hash in the name forces an update).
+  AllowedOrigin:
+    Type: String
+    Default: https://trends.kretea.com
+  DevOrigin:
+    Type: String
+    Default: http://localhost:3000
+
+Resources:
+  # Provisioned capacity, no auto scaling: requests over capacity are throttled instead of
+  # billed. Table + GSI add up to exactly 25 RCU / 25 WCU (the always-free amount).
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: kretea-trends
+      TableClass: STANDARD
+      DeletionProtectionEnabled: true
+      BillingMode: PROVISIONED
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+        - { AttributeName: gsi1pk, AttributeType: S }
+        - { AttributeName: gsi1sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      ProvisionedThroughput:
+        ReadCapacityUnits: 10
+        WriteCapacityUnits: 15
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - { AttributeName: gsi1pk, KeyType: HASH }
+            - { AttributeName: gsi1sk, KeyType: RANGE }
+          Projection:
+            ProjectionType: ALL
+          ProvisionedThroughput:
+            ReadCapacityUnits: 15
+            WriteCapacityUnits: 10
+      # Point-in-time recovery stays off (it is billed per GB).
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/kretea-trends-api
+      RetentionInDays: 7
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: kretea-trends-api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${LogGroup.Arn}"
+              - Sid: Read
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:BatchGetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Table.Arn
+                  - !Sub "${Table.Arn}/index/gsi1"
+              # Ingest: TransactWriteItems needs the per-action permissions (Put/Update);
+              # BatchWriteItem only for index items beyond the transaction limit.
+              - Sid: Write
+                Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:BatchWriteItem]
+                Resource: !GetAtt Table.Arn
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: kretea-trends-api
+      Description: kretea-trends API (Rust)
+      Runtime: provided.al2023
+      Handler: bootstrap
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 10
+      Role: !GetAtt FunctionRole.Arn
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+        LogFormat: Text
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Table
+          KRETEA_AUTH_SECRET: !Ref AuthSecret
+          RUST_LOG: info,aws_config=warn,aws_smithy_runtime=warn,aws_sdk_dynamodb=warn
+
+  FunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Function.Arn
+      AuthType: NONE
+      Cors:
+        AllowOrigins: [!Ref AllowedOrigin, !Ref DevOrigin]
+        AllowMethods: [GET, HEAD]
+        AllowHeaders: [content-type, accept]
+        AllowCredentials: true
+        MaxAge: 1800
+
+  # Public URL: both permissions are required for Function URLs with AuthType NONE.
+  UrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  UrlInvokeFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  FunctionUrl:
+    Value: !GetAtt FunctionUrl.FunctionUrl
+  TableName:
+    Value: !Ref Table
+  FunctionName:
+    Value: !Ref Function
