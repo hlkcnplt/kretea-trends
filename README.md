@@ -19,7 +19,7 @@ The worker scrapes visual sources, runs each image through a local LLM (via an O
 ```
 POST /v1/trends/ingest     — Worker → API. Requires X-KRETEA-AUTH header.
 GET  /v1/trends            — Paginated trend list. Supports ?page=&size=
-GET  /v1/trends/search     — Case-insensitive partial match on style tags. Requires ?tag=
+GET  /v1/trends/search     — Case-insensitive word-prefix match on style tags ("red" matches "Dark-Red", not "Bored"). Requires ?tag=, supports ?page=&size=
 GET  /v1/trends/exists     — Worker → API. ?sourceUrl=... → {"exists": true|false}. Requires X-KRETEA-AUTH.
 ```
 

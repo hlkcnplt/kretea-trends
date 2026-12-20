@@ -16,21 +16,28 @@ public interface TrendRepository extends JpaRepository<Trend, UUID> {
     boolean existsBySourceUrl(String sourceUrl);
 
     /**
-     * Case-insensitive partial match on style tags. {@code pattern} must be a
-     * lower-cased LIKE pattern (see {@link #searchByTag}) with wildcards escaped by '!'.
-     * EXISTS avoids duplicate rows (and wrong counts) when several tags match.
+     * Case-insensitive word-prefix match on style tags: a tag matches when it, or one of its
+     * space/hyphen-separated words, starts with the search term ("red" matches "Red" and
+     * "Dark-Red" but not "Bored"). Patterns are lower-cased LIKE patterns with wildcards
+     * escaped by '!' (see {@link #searchByTag}). EXISTS avoids duplicate rows (and wrong
+     * counts) when several tags match.
      */
     @Query("""
             select t from Trend t
             where exists (
                 select 1 from Trend x join x.styleTags s
-                where x = t and lower(s) like :pattern escape '!')
+                where x = t and (lower(s) like :prefix escape '!'
+                    or lower(s) like :spacePrefix escape '!'
+                    or lower(s) like :hyphenPrefix escape '!'))
             """)
-    Page<Trend> findByStyleTagLike(@Param("pattern") String pattern, Pageable pageable);
+    Page<Trend> findByStyleTagWordPrefix(@Param("prefix") String prefix,
+                                         @Param("spacePrefix") String spacePrefix,
+                                         @Param("hyphenPrefix") String hyphenPrefix,
+                                         Pageable pageable);
 
     default Page<Trend> searchByTag(String tag, Pageable pageable) {
         String escaped = tag.trim().toLowerCase(java.util.Locale.ROOT)
                 .replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        return findByStyleTagLike("%" + escaped + "%", pageable);
+        return findByStyleTagWordPrefix(escaped + "%", "% " + escaped + "%", "%-" + escaped + "%", pageable);
     }
 }

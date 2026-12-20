@@ -34,6 +34,7 @@ class TrendRepositoryTest {
         save("https://a.com", "Neo-Brutalism", "Brutalist", "Bold");
         save("https://b.com", "Minimal");
         save("https://c.com", "100%_Pure");
+        save("https://e.com", "Bored Panda", "Dark-Red", "Red Accent");
     }
 
     private Page<Trend> search(String tag, int size) {
@@ -41,7 +42,7 @@ class TrendRepositoryTest {
     }
 
     @Test
-    void caseInsensitivePartialMatch() {
+    void caseInsensitiveWordPrefixMatch() {
         assertThat(search("brutal", 10).getContent()).extracting(Trend::getSourceUrl).containsExactly("https://a.com");
         assertThat(search("MINI", 10).getTotalElements()).isEqualTo(1);
     }
@@ -56,9 +57,22 @@ class TrendRepositoryTest {
 
     @Test
     void likeWildcardsAreEscaped() {
-        assertThat(search("%", 10).getContent()).extracting(Trend::getSourceUrl).containsExactly("https://c.com");
-        assertThat(search("_", 10).getTotalElements()).isEqualTo(1);
+        assertThat(search("100%", 10).getContent()).extracting(Trend::getSourceUrl).containsExactly("https://c.com");
+        assertThat(search("100%_", 10).getTotalElements()).isEqualTo(1);
+        assertThat(search("%", 10).getTotalElements()).isZero();
+        assertThat(search("_", 10).getTotalElements()).isZero();
+        assertThat(search("1_0", 10).getTotalElements()).isZero();
         assertThat(search("zzz", 10).getTotalElements()).isZero();
+    }
+
+    @Test
+    void matchesWordStartsOnlyNotSubstrings() {
+        // "red" must not match "Bored"; it matches "Dark-Red" and "Red Accent" (same trend, counted once)
+        assertThat(search("red", 10).getContent()).extracting(Trend::getSourceUrl).containsExactly("https://e.com");
+        assertThat(search("accent", 10).getTotalElements()).isEqualTo(1);
+        assertThat(search("ore", 10).getTotalElements()).isZero();
+        assertThat(search("brutalism", 10).getTotalElements()).isEqualTo(1);
+        assertThat(search("rutal", 10).getTotalElements()).isZero();
     }
 
     @Test
