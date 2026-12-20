@@ -32,20 +32,21 @@ export async function trendExists(sourceUrl) {
   }
 }
 
+// Resolves true when the item was stored (or in a dry run), false otherwise; never throws.
 export async function sendTrendToApi(trendData) {
   if (config.dryRun) {
     console.log('[DRY RUN] Skipping API call. Data to be sent:', JSON.stringify(trendData, null, 2));
-    return;
+    return true;
   }
 
   try {
-    const response = await withRetry(() => apiClient.post('', trendData), {
+    await withRetry(() => apiClient.post('', trendData), {
       shouldRetry: isRetryableHttpError,
       onRetry: (error, attempt, delayMs) => console.warn(
         `  - Ingest attempt ${attempt} failed (${error.response?.status ?? error.code ?? error.message}), retrying in ${delayMs / 1000}s...`)
     });
     console.log(`Successfully sent trend to API: ${trendData.sourceUrl}`);
-    return response.data;
+    return true;
   } catch (error) {
     if (error.response && error.response.status === 409) {
       console.info(`Already exists (409), skipped: ${trendData.sourceUrl}`);
@@ -56,5 +57,6 @@ export async function sendTrendToApi(trendData) {
     } else {
       console.error(`Error setting up API request for ${trendData.sourceUrl}:`, error.message);
     }
+    return false;
   }
 }

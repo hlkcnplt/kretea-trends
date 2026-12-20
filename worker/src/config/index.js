@@ -10,12 +10,18 @@ const config = {
   aiModelUrl: (process.env.AI_MODEL_URL || "http://127.0.0.1:1234").replace(/\/+$/, ""),
   aiModelName: process.env.AI_MODEL_NAME,
   aiApiKey: process.env.AI_API_KEY || "no-key",
+  // Tagger: "openai-compatible" (local LLM, default) or "bedrock" (see services/taggers.js).
+  aiProvider: (process.env.AI_PROVIDER || "openai-compatible").trim().toLowerCase(),
+  bedrockModelId: process.env.BEDROCK_MODEL_ID,
+  bedrockRegion: process.env.BEDROCK_REGION || process.env.AWS_REGION || "eu-north-1",
   dryRun: parseBool(process.env.DRY_RUN, false),
   // Exit after a single run instead of looping on SCHEDULE_INTERVAL_MS (cron, manual runs).
   runOnce: parseBool(process.env.RUN_ONCE, false),
   // Comma-separated RSS source names; empty = all (see src/sources/rss.js).
   rssSources: parseList(process.env.RSS_SOURCES),
   rssMaxItemsPerSource: parseInt(process.env.RSS_MAX_ITEMS_PER_SOURCE) || 15,
+  // Upper bound on new (not yet stored) items analysed per run; 0 = no limit.
+  maxNewItemsPerRun: Math.max(0, parseInt(process.env.MAX_NEW_ITEMS_PER_RUN) || 0),
   // Legacy Puppeteer scrapers (bot-blocked by the sites, need Chromium). Off by default.
   enablePuppeteerScrapers: parseBool(process.env.ENABLE_PUPPETEER_SCRAPERS, false),
 };
@@ -29,8 +35,15 @@ function isHttpUrl(value) {
 }
 
 export function validateConfig(cfg = config) {
-  if (!isHttpUrl(cfg.aiModelUrl)) {
-    throw new Error(`AI_MODEL_URL must be an http(s) URL, got "${cfg.aiModelUrl}".`);
+  const provider = cfg.aiProvider ?? "openai-compatible";
+  if (provider === "openai-compatible") {
+    if (!isHttpUrl(cfg.aiModelUrl)) {
+      throw new Error(`AI_MODEL_URL must be an http(s) URL, got "${cfg.aiModelUrl}".`);
+    }
+  } else if (provider === "bedrock") {
+    if (!cfg.bedrockModelId) throw new Error("BEDROCK_MODEL_ID is required when AI_PROVIDER=bedrock.");
+  } else {
+    throw new Error(`AI_PROVIDER must be "openai-compatible" or "bedrock", got "${provider}".`);
   }
   if (cfg.dryRun) return;
   const missing = [];

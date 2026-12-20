@@ -1,16 +1,19 @@
 import Vibrant from 'node-vibrant';
 import axios from 'axios';
 import config from '../config/index.js';
-import { normalizeTags, FALLBACK_TAGS } from '../lib/tags.js';
+import { createTagger } from './taggers.js';
 import { USER_AGENT } from '../lib/http.js';
 
-let aiModelUrl = config.aiModelUrl;
-let aiModelName = config.aiModelName;
+let tagger;
 
 export async function initIntelligence() {
-  aiModelUrl = config.aiModelUrl;
-  aiModelName = config.aiModelName;
-  console.log(`[AI] Initialized with model: ${aiModelName} at ${aiModelUrl}`);
+  tagger = createTagger(config);
+  console.log(`[AI] Initialized: ${tagger.name}`);
+}
+
+// Token/call counters of the current tagger (for logs and cost estimates).
+export function tagUsage() {
+  return tagger?.usage;
 }
 
 function detectMimeType(url) {
@@ -55,57 +58,5 @@ export async function extractColors(image) {
 }
 
 export async function generateDesignTags(image) {
-  try {
-    const base64 = image.buffer.toString('base64');
-    const mimeType = image.mimeType;
-    const prompt = 'Output strictly a raw JSON array of exactly 3 popular UI/UX web design style tags identifying the aesthetics in this image. No markdown, no introduction.';
-
-    const headers = {
-      'Content-Type': 'application/json'
-    };
-    
-    if (config.aiApiKey && config.aiApiKey !== 'no-key') {
-      headers['Authorization'] = `Bearer ${config.aiApiKey}`;
-    }
-
-    const response = await axios.post(`${aiModelUrl}/v1/chat/completions`, {
-      model: aiModelName,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: prompt },
-            {
-              type: 'image_url',
-              image_url: {
-                url: `data:${mimeType};base64,${base64}`
-              }
-            }
-          ]
-        }
-      ],
-      temperature: 0.7
-    }, {
-      timeout: 30000,
-      headers: headers
-    });
-
-    let text = response.data.choices[0].message.content;
-    // Robustly extract JSON array if model adds extra text
-    const jsonMatch = text.match(/\[.*\]/s);
-    if (jsonMatch) {
-      text = jsonMatch[0];
-    } else {
-      text = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    }
-    
-    return normalizeTags(JSON.parse(text));
-  } catch (error) {
-    if (error.response) {
-      console.error(`Local AI error [${error.response.status}]:`, error.response.data);
-    } else {
-      console.error('Local AI error:', error.message);
-    }
-    return [...FALLBACK_TAGS];
-  }
+  return tagger.tag(image);
 }
