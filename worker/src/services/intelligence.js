@@ -20,35 +20,42 @@ function detectMimeType(url) {
   return 'image/jpeg';
 }
 
-async function fetchImageBase64(url) {
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+
+// Download an image once (with a timeout and size cap) so colour extraction and
+// the AI step share it instead of each fetching the URL.
+export async function fetchImage(url) {
   const response = await axios.get(url, {
     responseType: 'arraybuffer',
-    timeout: 8000
+    timeout: 15000,
+    maxContentLength: MAX_IMAGE_BYTES
   });
   const contentType = response.headers['content-type'] || detectMimeType(url);
-  const mimeType = contentType.split(';')[0].trim();
-  return {
-    base64: Buffer.from(response.data, 'binary').toString('base64'),
-    mimeType
-  };
+  const mimeType = contentType.split(';')[0].trim().toLowerCase();
+  if (!mimeType.startsWith('image/')) {
+    throw new Error(`Not an image (${mimeType}): ${url}`);
+  }
+  return { buffer: Buffer.from(response.data), mimeType };
 }
 
-export async function extractColors(imageUrl) {
+export async function extractColors(image) {
   try {
-    const palette = await Vibrant.from(imageUrl).getPalette();
+    const palette = await Vibrant.from(image.buffer).getPalette();
     const colors = [];
     if (palette.Vibrant) colors.push(palette.Vibrant.hex);
     if (palette.DarkVibrant) colors.push(palette.DarkVibrant.hex);
     if (palette.Muted) colors.push(palette.Muted.hex);
     return colors.slice(0, 3);
   } catch (error) {
+    console.warn('  - Colour extraction failed:', error.message);
     return [];
   }
 }
 
-export async function generateDesignTags(imageUrl) {
+export async function generateDesignTags(image) {
   try {
-    const { base64, mimeType } = await fetchImageBase64(imageUrl);
+    const base64 = image.buffer.toString('base64');
+    const mimeType = image.mimeType;
     const prompt = 'Output strictly a raw JSON array of exactly 3 popular UI/UX web design style tags identifying the aesthetics in this image. No markdown, no introduction.';
 
     const headers = {

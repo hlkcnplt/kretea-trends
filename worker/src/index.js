@@ -6,6 +6,7 @@ import config, { validateConfig } from "./config/index.js";
 
 import {
   initIntelligence,
+  fetchImage,
   extractColors,
   generateDesignTags,
 } from "./services/intelligence.js";
@@ -18,8 +19,9 @@ async function processTrend(trend, label) {
   }
   if (trend.imageUrl) {
     console.log("  - Extracting colors and AI tags (this may take a while)...");
-    trend.primaryColors = await extractColors(trend.imageUrl);
-    trend.styleTags = await generateDesignTags(trend.imageUrl);
+    const image = await fetchImage(trend.imageUrl);
+    trend.primaryColors = await extractColors(image);
+    trend.styleTags = await generateDesignTags(image);
   }
   await sendTrendToApi(trend);
 }
