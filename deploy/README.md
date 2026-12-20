@@ -12,6 +12,8 @@ sudo docker compose up -d --build
 
 Update: `git pull && sudo docker compose up -d --build`. `sudo docker compose ps` shows the API as `healthy` once `/health` answers (allow up to 2 minutes after a start).
 
+After a change to `Caddyfile`, run `sudo docker compose up -d --force-recreate caddy`: `git pull` replaces the file, and the container keeps reading the old one through its bind mount.
+
 The API creates its tables on first start (Hibernate `ddl-auto=update`). To restore a dump instead:
 
 ```bash
