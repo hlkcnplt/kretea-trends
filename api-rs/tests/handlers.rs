@@ -575,6 +575,56 @@ async fn get_requests_are_rate_limited() {
 }
 
 #[tokio::test]
+async fn valid_secret_skips_rate_limit() {
+    let app = app_with_limit(2);
+    for _ in 0..5 {
+        let r = call(
+            &app,
+            get("/v1/trends/exists?sourceUrl=https://x.io/a").auth(SECRET),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    // Authenticated calls did not use up the public budget.
+    assert_eq!(call(&app, get("/v1/trends")).await.status(), StatusCode::OK);
+    assert_eq!(call(&app, get("/v1/trends")).await.status(), StatusCode::OK);
+    let r = call(&app, get("/v1/trends")).await;
+    assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+    // Still fine with the secret once the public budget is gone.
+    let r = call(
+        &app,
+        get("/v1/trends/exists?sourceUrl=https://x.io/a").auth(SECRET),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let r = call(&app, post("/v1/trends/ingest", VALID_BODY).auth(SECRET)).await;
+    assert_eq!(r.status(), StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn wrong_or_missing_secret_is_rate_limited() {
+    let app = app_with_limit(2);
+    let exists = "/v1/trends/exists?sourceUrl=https://x.io/a";
+    let r = call(&app, get(exists).auth("wrong-secret")).await;
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    let r = call(&app, post("/v1/trends/ingest", VALID_BODY)).await;
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    // Budget used up: further guesses (any method) get 429, not 401.
+    let r = call(&app, get(exists).auth("another-guess")).await;
+    assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+    let r = call(&app, post("/v1/trends/ingest", VALID_BODY).auth("guess")).await;
+    assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+    // ...and so do public reads from the same client.
+    assert_eq!(
+        call(&app, get("/v1/trends")).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // The real secret still works.
+    let r = call(&app, get(exists).auth(SECRET)).await;
+    assert_eq!(r.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn memory_store_delete() {
     let store = Arc::new(MemoryStore::new());
     let app = App::new(&Config::new("t", SECRET), store.clone());

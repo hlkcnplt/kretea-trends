@@ -90,12 +90,27 @@ impl App {
         digest.ct_eq(&self.inner.secret_digest).into()
     }
 
+    /// Counts the request against its client IP's window; 429 when over the limit.
+    fn check_rate_limit(&self, req: &Request) -> Result<(), ApiError> {
+        if self.inner.limiter.allow(&client_ip(req)) {
+            Ok(())
+        } else {
+            Err(ApiError::TooManyRequests {
+                retry_after_secs: self.inner.limiter.retry_after_secs(),
+            })
+        }
+    }
+
     async fn route(&self, req: Request) -> HandlerResult {
         let path = req.uri().path();
         let method = req.method();
         let protected = matches!(path, "/v1/trends/ingest" | "/v1/trends/exists");
         // As in the Spring SecurityFilter: every method but CORS preflight needs the secret.
-        if protected && method != Method::OPTIONS && !self.authorized(&req) {
+        // A request with the valid secret (the worker) skips the per-IP limiter; one with a
+        // missing or wrong secret is counted, so the limiter also slows secret guessing.
+        let authenticated = protected && method != Method::OPTIONS && self.authorized(&req);
+        if protected && method != Method::OPTIONS && !authenticated {
+            self.check_rate_limit(&req)?;
             return Err(ApiError::Unauthorized);
         }
         let known = matches!(
@@ -114,13 +129,8 @@ impl App {
             return Ok(empty(StatusCode::OK));
         }
         let read = method == Method::GET || method == Method::HEAD;
-        if method == Method::GET && path.starts_with("/v1/trends") {
-            let client = client_ip(&req);
-            if !self.inner.limiter.allow(&client) {
-                return Err(ApiError::TooManyRequests {
-                    retry_after_secs: self.inner.limiter.retry_after_secs(),
-                });
-            }
+        if method == Method::GET && path.starts_with("/v1/trends") && !authenticated {
+            self.check_rate_limit(&req)?;
         }
         match path {
             "/" if read => json_response(
