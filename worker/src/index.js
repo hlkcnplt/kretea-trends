@@ -5,6 +5,8 @@ import { runJob } from "./job.js";
 
 // Opt-in only: loaded lazily so a default (RSS-only) run needs no Chromium.
 async function puppeteerScrapers() {
+  const { assertBrowserAvailable } = await import("./scrapers/browser.js");
+  console.log(`Puppeteer scrapers enabled, browser: ${assertBrowserAvailable()}`);
   const [{ scrapeAwwwards }, { scrapeDribbble }, { scrapeBehance }] = await Promise.all([
     import("./scrapers/awwwards.js"),
     import("./scrapers/dribbble.js"),
