@@ -84,8 +84,8 @@ same prompt as the local LLM), then posts to the ingest endpoint.
 | CloudWatch Logs | `/aws/lambda/kretea-trends-ingest`, 7-day retention |
 
 Cost: Lambda (~2 GB-min per run) and Scheduler stay in the free tier. Bedrock is the only
-cost: about 1,550 input + 14 output tokens per image with Nova Lite, i.e. roughly 0.4 M tokens
-a month at 60 items a week, a few US cents. The function role may only call
+cost: about 2,100 input (1,500-2,700, by image size) + 15 output tokens per image with Nova Lite,
+i.e. roughly 0.55 M tokens a month at 60 items a week, a few US cents. The function role may only call
 `bedrock:InvokeModel` on that inference profile (and the model behind it, only through the
 profile) and write its own logs; the scheduler role may only invoke the function. The ingest
 secret is a `NoEcho` parameter, like in the API stack.

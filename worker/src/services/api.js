@@ -1,6 +1,6 @@
 import axios from 'axios';
 import config from '../config/index.js';
-import { withRetry, isRetryableHttpError } from '../lib/retry.js';
+import { withRetry, isRetryableHttpError, retryAfterMs } from '../lib/retry.js';
 
 const apiClient = axios.create({
   baseURL: config.apiUrl,
@@ -16,18 +16,27 @@ export function existsUrl(apiUrl = config.apiUrl) {
   return (apiUrl || '').replace(/\/ingest\/?$/, '/exists');
 }
 
-// True only if the API positively says the item is known. Any error (including
-// 404 from an older API without the endpoint) -> false, i.e. old behaviour.
+// True if the API knows the item. 404 (an older API without the endpoint) -> false,
+// i.e. old behaviour. 429/5xx/network errors are retried (honouring Retry-After) and
+// then thrown, so the caller skips the item instead of paying for AI work that the
+// ingest would reject with 409.
 export async function trendExists(sourceUrl) {
   if (config.dryRun || !config.apiUrl) return false;
   try {
-    const response = await axios.get(existsUrl(), {
+    const response = await withRetry(() => axios.get(existsUrl(), {
       params: { sourceUrl },
       timeout: 10000,
       headers: { 'X-KRETEA-AUTH': config.kreteaAuthSecret }
+    }), {
+      retries: 4,
+      shouldRetry: isRetryableHttpError,
+      delayFor: (error) => retryAfterMs(error),
+      onRetry: (error, attempt, delayMs) => console.warn(
+        `  - Exists check attempt ${attempt} failed (${error.response?.status ?? error.code ?? error.message}), retrying in ${Math.round(delayMs / 1000)}s...`)
     });
     return response.data?.exists === true;
-  } catch {
+  } catch (error) {
+    if (isRetryableHttpError(error)) throw new Error(`exists check failed: ${error.response?.status ?? error.code ?? error.message}`);
     return false;
   }
 }

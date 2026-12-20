@@ -5,6 +5,7 @@ export async function withRetry(fn, {
   baseDelayMs = 2000,
   shouldRetry = () => true,
   onRetry = () => {},
+  delayFor = () => undefined, // optional override in ms (e.g. from Retry-After)
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   for (let attempt = 0; ; attempt++) {
@@ -12,7 +13,7 @@ export async function withRetry(fn, {
       return await fn();
     } catch (error) {
       if (attempt >= retries || !shouldRetry(error)) throw error;
-      const delayMs = baseDelayMs * 2 ** attempt;
+      const delayMs = delayFor(error, attempt) ?? baseDelayMs * 2 ** attempt;
       onRetry(error, attempt + 1, delayMs);
       await sleep(delayMs);
     }
@@ -25,4 +26,10 @@ export function isRetryableHttpError(error) {
   const status = error?.response?.status;
   if (status !== undefined) return status === 429 || status >= 500;
   return Boolean(error?.request);
+}
+
+// Retry-After (seconds) of an axios error response, in ms, capped; undefined if absent.
+export function retryAfterMs(error, maxMs = 65000) {
+  const seconds = Number(error?.response?.headers?.['retry-after']);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds * 1000, maxMs) : undefined;
 }

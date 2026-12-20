@@ -38,3 +38,18 @@ test('isRetryableHttpError: network, 429 and 5xx only', () => {
   }
   assert.equal(isRetryableHttpError(new Error('setup')), false);
 });
+
+test('withRetry: delayFor overrides the backoff; retryAfterMs reads the header', async () => {
+  const { withRetry: wr, retryAfterMs } = await import('../src/lib/retry.js');
+  const waits = [];
+  let n = 0;
+  const err = { response: { status: 429, headers: { 'retry-after': '7' } } };
+  const result = await wr(async () => { if (n++ < 2) throw err; return 'ok'; }, {
+    delayFor: (e) => retryAfterMs(e),
+    sleep: async (ms) => waits.push(ms),
+  });
+  assert.equal(result, 'ok');
+  assert.deepEqual(waits, [7000, 7000]);
+  assert.equal(retryAfterMs({ response: { headers: {} } }), undefined);
+  assert.equal(retryAfterMs({ response: { headers: { 'retry-after': '600' } } }), 65000);
+});
