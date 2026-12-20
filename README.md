@@ -10,10 +10,10 @@ Three services work together:
 |---|---|---|
 | `api-rs` | Rust on AWS Lambda (arm64) | Production API: ingests, stores and serves trend data via REST |
 | DynamoDB | AWS, provisioned within the always-free tier | Production storage |
-| `worker` | Node.js 20, Puppeteer | Scrapes Awwwards, Dribbble, and Behance on a 24h schedule |
+| `worker` | Node.js 20 | Reads design-gallery RSS feeds on a 24h schedule (legacy Puppeteer scrapers opt-in) |
 | `api` + Postgres | Java 17, Spring Boot 3, PostgreSQL 17 | The original API; kept for local development and self-hosting with `deploy/` |
 
-The worker scrapes visual sources, runs each image through a local LLM (via an OpenAI-compatible endpoint like LM Studio or Ollama) to extract style tags and dominant colors, then POSTs results to the API.
+The worker reads the official RSS feeds of design galleries, runs each image through a local LLM (via an OpenAI-compatible endpoint like LM Studio or Ollama) to extract style tags and dominant colors, then POSTs results to the API.
 
 ## API Endpoints
 
@@ -76,7 +76,31 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 | `AI_API_KEY` | API key (`no-key` for local) | `no-key` |
 | `DRY_RUN` | `true` to skip API calls (API_URL/secret then optional) | `false` |
 
+| `RUN_ONCE` | `true` to exit after one run instead of looping | `false` |
+| `RSS_SOURCES` | Comma-separated feed names (see below); empty = all | all |
+| `RSS_MAX_ITEMS_PER_SOURCE` | Newest items taken per feed and run | `15` |
+| `ENABLE_PUPPETEER_SCRAPERS` | `true` to also run the Chromium scrapers in `src/scrapers` | `false` |
+
 `API_URL` and `KRETEA_AUTH_SECRET` are required unless `DRY_RUN=true`; the worker exits with a clear message otherwise.
+
+### Sources
+
+By default the worker only reads official RSS feeds ([`src/sources/rss.js`](worker/src/sources/rss.js)), so a run
+needs no Chromium. Feeds are fetched with a generic `kretea-trends-worker` User-Agent, a 15s timeout, at most 3 at
+a time, and with conditional GET (ETag / If-Modified-Since). Before each feed the host's `robots.txt` is checked and
+a disallowed feed is skipped.
+
+| Name | Feed | Notes |
+|---|---|---|
+| `behance` | behance.net/feeds/projects | Non-Latin titles arrive as `?`; those fall back to "Behance Project" |
+| `siteinspire` | siteinspire.com/websites/feed | |
+| `minimalgallery` | minimal.gallery/feed/ | |
+| `lapaninja` | lapa.ninja/rss.xml | |
+| `abduzeedo` | abduzeedo.com/rss.xml | Feed sometimes returns an error document (0 items) |
+| `awwwards` | awwwards.com/feed/ | Skipped at runtime: Awwwards' `robots.txt` disallows `/feed` |
+
+The Puppeteer scrapers for Awwwards, Dribbble and Behance are blocked by the sites' bot protection, so they are off
+by default. Do not try to work around that.
 
 ### API (environment; in production set via `deploy/.env`)
 
@@ -94,7 +118,7 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 
 ```bash
 cd api && mvn test        # MockMvc web-layer tests + H2 repository tests
-cd worker && npm test     # node:test unit tests (tags, srcset, env, config, retry)
+cd worker && npm test     # node:test unit tests (tags, srcset, env, config, retry, RSS adapters with fixture XML)
 ```
 
 CI (`.github/workflows/ci.yml`) runs both on push and pull requests.
@@ -126,9 +150,10 @@ kretea-trends/
 │       └── application-prod.yml
 ├── worker/               Node.js scraper
 │   └── src/
-│       ├── scrapers/     awwwards.js, dribbble.js, behance.js
+│       ├── sources/      rss.js (feed adapters, default)
+│       ├── scrapers/     awwwards.js, dribbble.js, behance.js (Puppeteer, opt-in)
 │       ├── services/     api.js, intelligence.js
-│       ├── lib/          tags.js, srcset.js, env.js (pure logic, tested)
+│       ├── lib/          feed.js, robots.js, http.js, tags.js, srcset.js, env.js (pure logic, tested)
 │       └── config/       index.js
 ├── api-rs/               Rust Lambda API (production)
 ├── deploy/aws/           CloudFormation for the Lambda + DynamoDB stack
