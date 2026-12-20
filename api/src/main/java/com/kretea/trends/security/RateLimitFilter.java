@@ -42,16 +42,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return Bucket.builder().addLimit(limit).build();
     }
 
-    // NOTE: X-Forwarded-For is client-controlled unless a trusted reverse proxy overwrites it.
-    // If this is reachable directly (or the proxy appends rather than replaces), a caller can
-    // spoof the header to dodge the limit or fill the cache with fake IPs (bounded above).
-    // Configure the proxy topology (e.g. server.forward-headers-strategy) before trusting it.
-    private String getClientIP(HttpServletRequest request) {
-        String xfHeader = request.getHeader("X-Forwarded-For");
-        if (xfHeader == null || xfHeader.isEmpty()) {
-            return request.getRemoteAddr();
+    // In deploy/ the API is only reachable through Caddy, which replaces X-Forwarded-For with the
+    // real client address. Even if a proxy appends instead, the rightmost entry is the one our
+    // proxy added; the leftmost entries are client-controlled and could be spoofed to dodge the
+    // limit. Without the header (direct access, e.g. local dev) the socket address is used.
+    static String clientIp(String forwardedFor, String remoteAddr) {
+        if (forwardedFor == null || forwardedFor.isBlank()) {
+            return remoteAddr;
         }
-        return xfHeader.split(",")[0].trim();
+        String[] hops = forwardedFor.split(",");
+        String last = hops[hops.length - 1].trim();
+        return last.isEmpty() ? remoteAddr : last;
     }
 
     @Override
@@ -61,11 +62,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // Only rate limit GET requests to the main trends endpoint
         // Ignore the ingest endpoint (it is protected by the secret key)
         if (request.getRequestURI().startsWith("/v1/trends") && request.getMethod().equalsIgnoreCase("GET")) {
-            String ip = getClientIP(request);
+            String ip = clientIp(request.getHeader("X-Forwarded-For"), request.getRemoteAddr());
             Bucket bucket = cache.get(ip, k -> createNewBucket());
 
             if (!bucket.tryConsume(1)) {
                 response.setStatus(429); // 429 Too Many Requests
+                response.setHeader("Retry-After", String.valueOf(Math.max(minutes, 1) * 60));
                 response.getWriter().write("Too many requests");
                 return;
             }

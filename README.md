@@ -88,7 +88,7 @@ CI (`.github/workflows/ci.yml`) runs both on push and pull requests.
 ## Security
 
 - `/ingest` and `/exists` are protected by a `X-KRETEA-AUTH` header check. Requests without the correct secret get a 401.
-- GET endpoints are rate-limited per IP (100 req/min by default). The client IP is taken from `X-Forwarded-For`, which is only trustworthy behind a proxy that overwrites it.
+- GET endpoints are rate-limited per IP (100 req/min by default). The client IP is the last `X-Forwarded-For` entry (the one added by Caddy); without the header the socket address is used. Over the limit the API answers 429 with `Retry-After`.
 - CORS is locked to `https://trends.kretea.com` in production, `http://localhost:3000` in local profile.
 
 ## Project structure
