@@ -1,4 +1,4 @@
-# Production stack for one small VM (1 GB RAM + swap): Postgres, API, Caddy.
+# Production stack for one small VM (1 GB RAM + swap): Postgres, API, Caddy, nightly backups.
 # Secrets come from deploy/.env (see .env.example). The worker runs elsewhere.
 services:
   postgres:
@@ -50,6 +50,22 @@ services:
       - caddy_data:/data
     depends_on:
       - api
+    mem_limit: 64m
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      PGUSER: kretea
+      PGDATABASE: kreteatrends
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    entrypoint: ["sh", "/backup.sh"]
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
     mem_limit: 64m
 
 volumes:

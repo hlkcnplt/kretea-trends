@@ -41,3 +41,6 @@ docker-compose.override.yml
 # Keep the example env file tracked
 !.env.example
 !worker/.env.example
+
+# ====== Deploy ======
+deploy/backups/

@@ -17,3 +17,20 @@ The API creates its tables on first start (Hibernate `ddl-auto=update`). To rest
 ```bash
 sudo docker compose exec -T postgres psql -U kretea -d kreteatrends < dump.sql
 ```
+
+## Backups
+
+The `backup` service runs `pg_dump` every night at 03:00 UTC and writes gzipped dumps to
+`deploy/backups/` on the VM, keeping the newest 7 (a few MB at most). Logs:
+`sudo docker compose logs backup`.
+
+```bash
+sudo docker compose exec backup sh /backup.sh now          # take a dump right away
+ls -lh backups/                                             # list dumps
+gunzip -c backups/kreteatrends-YYYYMMDD-HHMMSS.sql.gz \
+  | sudo docker compose exec -T postgres psql -U kretea -d kreteatrends   # restore
+```
+
+Restore into an empty database (e.g. a fresh volume) so existing rows do not conflict.
+Dumps live on the same disk as the database: copy one off the VM now and then
+(`scp` it home) if the data matters.
