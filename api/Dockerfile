@@ -17,10 +17,10 @@ WORKDIR /app
 # Copy the built JAR from the builder stage
 COPY --from=build /app/target/*.jar app.jar
 
-# Google Cloud Run / Render expects a PORT environment variable
+# Port the server listens on (Caddy proxies to api:8080 in deploy/)
 ENV PORT=8080
 EXPOSE 8080
 
-# Run the application using the PORT environment variable provided by the host
+# deploy/docker-compose.yml overrides JAVA_OPTS for the 1 GB VM
 ENV JAVA_OPTS="-Xmx512m"
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dserver.port=${PORT} -Djava.security.egd=file:/dev/./urandom -jar app.jar"]

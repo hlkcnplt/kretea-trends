@@ -10,7 +10,7 @@ Three services work together:
 |---|---|---|
 | `api` | Java 17, Spring Boot 3 | Ingests, stores, and serves trend data via REST |
 | `worker` | Node.js 20, Puppeteer | Scrapes Awwwards, Dribbble, and Behance on a 24h schedule |
-| `postgres` | PostgreSQL 15 | Persistent storage |
+| `postgres` | PostgreSQL (17 in production) | Persistent storage |
 
 The worker scrapes visual sources, runs each image through a local LLM (via an OpenAI-compatible endpoint like LM Studio or Ollama) to extract style tags and dominant colors, then POSTs results to the API.
 
@@ -24,6 +24,13 @@ GET  /v1/trends/exists     — Worker → API. ?sourceUrl=... → {"exists": tru
 ```
 
 `page` must be >= 0 and `size` between 1 and 100, otherwise the API answers 400. The worker calls `/exists` before the (costly) AI step and skips items that are already stored; if the call fails or the API is older, it falls back to ingesting as before.
+
+## Deployment
+
+Production runs on one small VM (AWS Lightsail, 1 GB) with the stack in [`deploy/`](deploy/README.md):
+Postgres 17, the API and Caddy for HTTPS, plus a nightly database backup. The worker runs on a
+separate machine next to the local LLM and posts to the public API. See `deploy/README.md` for
+setup, updates, backups and restores.
 
 ## Running locally
 
@@ -66,7 +73,7 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 
 `API_URL` and `KRETEA_AUTH_SECRET` are required unless `DRY_RUN=true`; the worker exits with a clear message otherwise.
 
-### API (environment or Render dashboard)
+### API (environment; in production set via `deploy/.env`)
 
 | Variable | Description |
 |---|---|
@@ -75,12 +82,14 @@ The worker requires a running local LLM server (e.g. LM Studio at `http://127.0.
 | `SPRING_DATASOURCE_PASSWORD` | DB password |
 | `KRETEA_AUTH_SECRET` | Shared secret (must match worker) |
 | `SPRING_PROFILES_ACTIVE` | `local` or `prod` |
+| `CORS_ALLOWED_ORIGIN` | Allowed browser origin outside `prod` (default `http://localhost:3000`) |
+| `RATE_LIMIT_CAPACITY` / `RATE_LIMIT_MINUTES` | GET requests allowed per IP per window (default 100 / 1) |
 
 ## Tests
 
 ```bash
 cd api && mvn test        # MockMvc web-layer tests + H2 repository tests
-cd worker && npm test     # node:test unit tests (tags, srcset, env parsing)
+cd worker && npm test     # node:test unit tests (tags, srcset, env, config, retry)
 ```
 
 CI (`.github/workflows/ci.yml`) runs both on push and pull requests.
@@ -89,7 +98,9 @@ CI (`.github/workflows/ci.yml`) runs both on push and pull requests.
 
 - `/ingest` and `/exists` are protected by a `X-KRETEA-AUTH` header check. Requests without the correct secret get a 401.
 - GET endpoints are rate-limited per IP (100 req/min by default). The client IP is the last `X-Forwarded-For` entry (the one added by Caddy); without the header the socket address is used. Over the limit the API answers 429 with `Retry-After`.
-- CORS is locked to `https://trends.kretea.com` in production, `http://localhost:3000` in local profile.
+- CORS is locked to `https://trends.kretea.com` in production, `http://localhost:3000` in local profile, and only allows read-only methods.
+- Ingest validates input: http(s) URLs up to 1000 chars, title up to 500, at most 20 style tags (255 chars each) and 20 primary colors as hex codes (`#rgb`, `#rrggbb`, ...).
+- Feed and search responses carry `Cache-Control: max-age=60, public`.
 
 ## Project structure
 
@@ -114,5 +125,6 @@ kretea-trends/
 │       ├── services/     api.js, intelligence.js
 │       ├── lib/          tags.js, srcset.js, env.js (pure logic, tested)
 │       └── config/       index.js
-└── docker-compose.yml
+├── deploy/               Production stack (Postgres, API, Caddy, backups) for one VM
+└── docker-compose.yml    Local development stack
 ```

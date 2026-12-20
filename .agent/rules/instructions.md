@@ -29,7 +29,7 @@ trigger: always_on
 - **Endpoint Structure:**
   - `POST /v1/trends/ingest`: Receives data from the scraper.
   - `GET /v1/trends`: Returns paginated trend objects for the main Kretea frontend.
-  - `GET /v1/trends/search?tag=...`: Filter trends by style tag (case-insensitive partial match).
+  - `GET /v1/trends/search?tag=...`: Filter trends by style tag (case-insensitive word-prefix match).
   - `GET /v1/trends/exists?sourceUrl=...`: Auth-protected; lets the worker skip known items before AI work.
 - **Data Model:**
   - `TrendID`, `SourceURL`, `ImageURL`, `StyleTags[]`, `PrimaryColors[]`, `CreatedAt`.
