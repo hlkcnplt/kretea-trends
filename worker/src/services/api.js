@@ -1,5 +1,6 @@
 import axios from 'axios';
 import config from '../config/index.js';
+import { withRetry, isRetryableHttpError } from '../lib/retry.js';
 
 const apiClient = axios.create({
   baseURL: config.apiUrl,
@@ -38,7 +39,11 @@ export async function sendTrendToApi(trendData) {
   }
 
   try {
-    const response = await apiClient.post('', trendData);
+    const response = await withRetry(() => apiClient.post('', trendData), {
+      shouldRetry: isRetryableHttpError,
+      onRetry: (error, attempt, delayMs) => console.warn(
+        `  - Ingest attempt ${attempt} failed (${error.response?.status ?? error.code ?? error.message}), retrying in ${delayMs / 1000}s...`)
+    });
     console.log(`Successfully sent trend to API: ${trendData.sourceUrl}`);
     return response.data;
   } catch (error) {
