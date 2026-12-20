@@ -1,4 +1,15 @@
 {$API_HOST} {
 	encode zstd gzip
+
+	# JSON API only: nothing should frame, sniff or embed its responses.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		-Server
+	}
+
 	reverse_proxy api:8080
 }
