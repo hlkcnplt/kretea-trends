@@ -30,6 +30,7 @@ the Function URL in `template.yaml`, not in code.
   services (every resource fails with "The security token included in the request is
   invalid"). The role can only manage the resources these stacks own.
 - `deploy.sh`: builds the arm64 zip, uploads it, deploys both stacks.
+- `ingest.yaml` + `deploy-ingest.sh`: the weekly ingest (see below).
 
 ## Prerequisites
 
@@ -67,6 +68,54 @@ when the build changed.
 3. After a few days without problems, stop and delete the Lightsail instance and release
    its static IP.
 
+## Weekly ingest (Lambda + Bedrock)
+
+Stack `kretea-trends-ingest` runs the worker's RSS pipeline once a week without a machine of
+its own: EventBridge Scheduler (`cron(0 6 ? * MON *)`, UTC) invokes a Node.js Lambda that reads
+the feeds, skips items the API already has, and for at most 60 new items downloads the image,
+extracts colours and asks Amazon Bedrock for 3 style tags (`AI_PROVIDER=bedrock`, Converse API,
+same prompt as the local LLM), then posts to the ingest endpoint.
+
+| Resource | Setting |
+|---|---|
+| Lambda `kretea-trends-ingest` | `nodejs24.x`, arm64, 512 MB (peak ~245 MB), 10 min timeout, no async retries |
+| Bedrock | inference profile `eu.amazon.nova-lite-v1:0`, paced to 18 requests/min (quota 20) |
+| Scheduler `kretea-trends-ingest-weekly` | Monday 06:00 UTC, no retries |
+| CloudWatch Logs | `/aws/lambda/kretea-trends-ingest`, 7-day retention |
+
+Cost: Lambda (~2 GB-min per run) and Scheduler stay in the free tier. Bedrock is the only
+cost: about 1,550 input + 14 output tokens per image with Nova Lite, i.e. roughly 0.4 M tokens
+a month at 60 items a week, a few US cents. The function role may only call
+`bedrock:InvokeModel` on that inference profile (and the model behind it, only through the
+profile) and write its own logs; the scheduler role may only invoke the function. The ingest
+secret is a `NoEcho` parameter, like in the API stack.
+
+```bash
+bash deploy/aws/bootstrap-role.sh   # once, or after this file's policy changed
+# First deploy: take URL and secret from worker/.env without printing them
+KRETEA_AUTH_SECRET="$(grep '^KRETEA_AUTH_SECRET=' worker/.env | cut -d= -f2- | tr -d '\r"')" \
+API_URL="$(grep '^API_URL=' worker/.env | cut -d= -f2- | tr -d '\r"')" \
+  bash deploy/aws/deploy-ingest.sh
+bash deploy/aws/deploy-ingest.sh    # later code updates keep the stored secret and URL
+bash deploy/aws/deploy-ingest.sh ScheduleState=DISABLED   # pause the schedule
+```
+
+Run it now and see the summary (counters and Bedrock token usage are also logged):
+
+```bash
+aws lambda invoke --region eu-north-1 --function-name kretea-trends-ingest \
+  --cli-read-timeout 700 --log-type Tail --query LogResult --output text out.json \
+  | base64 -d | tail -3 && cat out.json
+```
+
+Switching to Claude Haiku 5.5 (the originally chosen model) is a parameter change, but it
+first needs, once, in the Bedrock console: the Anthropic use-case form and
+the model's Marketplace agreement. Then:
+`bash deploy/aws/deploy-ingest.sh BedrockProfileId=eu.anthropic.claude-haiku-5-5 BedrockFoundationModelId=anthropic.claude-haiku-5-5`.
+
+Notes: Awwwards' `robots.txt` disallows its feed, so it is skipped; Lapa Ninja sometimes
+answers 403 to AWS addresses.
+
 ## Maintenance
 
 Delete a trend with its search index items (decrements the counter):
@@ -75,7 +124,8 @@ Delete a trend with its search index items (decrements the counter):
 cd api-rs && TABLE_NAME=kretea-trends cargo run --bin admin -- delete "<sourceUrl>"
 ```
 
-Logs: `aws logs tail /aws/lambda/kretea-trends-api --region eu-north-1 --since 1h`.
+Logs: `aws logs tail /aws/lambda/kretea-trends-api --region eu-north-1 --since 1h` (the ingest:
+`/aws/lambda/kretea-trends-ingest`). From Git Bash, prefix with `MSYS_NO_PATHCONV=1`.
 
 The table has deletion protection and `DeletionPolicy: Retain`; deleting the stack keeps
 the data.
