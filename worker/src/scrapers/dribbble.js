@@ -2,15 +2,16 @@ import puppeteer from 'puppeteer';
 
 export async function scrapeDribbble() {
   console.log('Starting Dribbble Scraper...');
-  const browser = await puppeteer.launch({
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    headless: true
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1920, height: 1080 });
   const trends = [];
-  
+  let browser;
+
   try {
+    browser = await puppeteer.launch({
+      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      headless: true
+    });
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1920, height: 1080 });
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
     
     // Dribbble's shot feed - public and doesn't require auth
@@ -66,7 +67,8 @@ export async function scrapeDribbble() {
   } catch (err) {
     console.error('Dribbble scraper error:', err.message);
   } finally {
-    await browser.close();
+    // Always close Chromium, also when launch/newPage/setViewport failed half-way.
+    await browser?.close().catch(() => {});
   }
   
   console.log(`Finished Dribbble Scraper. Found ${trends.length} items.`);

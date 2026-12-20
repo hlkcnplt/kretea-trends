@@ -2,16 +2,16 @@ import puppeteer from 'puppeteer';
 
 export async function scrapeBehance() {
   console.log('Starting Behance Scraper...');
-  const browser = await puppeteer.launch({
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-    headless: true
-  });
-  const page = await browser.newPage();
-  
-  await page.setViewport({ width: 1280, height: 800 });
   const trends = [];
-  
+  let browser;
+
   try {
+    browser = await puppeteer.launch({
+      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      headless: true
+    });
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
     await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
     await page.goto('https://www.behance.net/search/projects?tracking_source=typeahead_search_direct&search=ui%20ux', { waitUntil: 'networkidle2' });
 
@@ -63,7 +63,8 @@ export async function scrapeBehance() {
   } catch (err) {
     console.error('Behance scraper error:', err.message);
   } finally {
-    await browser.close();
+    // Always close Chromium, also when launch/newPage/setViewport failed half-way.
+    await browser?.close().catch(() => {});
   }
   
   console.log(`Finished Behance Scraper. Found ${trends.length} items.`);
