@@ -24,6 +24,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -169,6 +170,21 @@ class TrendControllerTest {
                 .andExpect(jsonPath("$.content").isArray())
                 .andExpect(jsonPath("$.number").value(0))
                 .andExpect(jsonPath("$.totalPages").exists());
+    }
+
+    @Test
+    void feedAndSearchAreCacheable() throws Exception {
+        when(repo.findAll(any(Pageable.class))).thenReturn(Page.empty());
+        when(repo.searchByTag(anyString(), any(Pageable.class))).thenReturn(Page.empty());
+        mvc.perform(get("/v1/trends"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=60, public"));
+        mvc.perform(get("/v1/trends/search").param("tag", "red"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "max-age=60, public"));
+        // Cached responses keep the header too
+        mvc.perform(get("/v1/trends"))
+                .andExpect(header().string("Cache-Control", "max-age=60, public"));
     }
 
     @Test
