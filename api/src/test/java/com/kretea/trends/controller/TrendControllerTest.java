@@ -120,6 +120,28 @@ class TrendControllerTest {
     }
 
     @Test
+    void ingestValidatesColorsAndTagCount() throws Exception {
+        when(repo.save(any(Trend.class))).thenAnswer(i -> i.getArgument(0));
+        String ok = "{\"sourceUrl\":\"https://e.com/c\",\"imageUrl\":\"https://e.com/c.png\","
+                + "\"primaryColors\":[\"#fff\",\"#1A2b3C\",\"#11223344\"]}";
+        mvc.perform(post("/v1/trends/ingest").header("X-KRETEA-AUTH", SECRET)
+                        .contentType(MediaType.APPLICATION_JSON).content(ok))
+                .andExpect(status().isCreated());
+        for (String color : List.of("red", "#12", "#12345", "123456", "#ggg", "#1234567")) {
+            String body = "{\"sourceUrl\":\"https://e.com/c\",\"imageUrl\":\"https://e.com/c.png\","
+                    + "\"primaryColors\":[\"" + color + "\"]}";
+            mvc.perform(post("/v1/trends/ingest").header("X-KRETEA-AUTH", SECRET)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        String tooManyTags = "{\"sourceUrl\":\"https://e.com/c\",\"imageUrl\":\"https://e.com/c.png\","
+                + "\"styleTags\":[" + String.join(",", java.util.Collections.nCopies(21, "\"t\"")) + "]}";
+        mvc.perform(post("/v1/trends/ingest").header("X-KRETEA-AUTH", SECRET)
+                        .contentType(MediaType.APPLICATION_JSON).content(tooManyTags))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void existsRequiresAuthAndReturnsFlag() throws Exception {
         mvc.perform(get("/v1/trends/exists").param("sourceUrl", "https://e.com"))
                 .andExpect(status().isUnauthorized());
