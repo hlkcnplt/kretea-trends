@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<rss xmlns:content="http://purl.org/rss/1.0/modules/content/" version="2.0">
+<channel>
+  <title><![CDATA[ Featured Projects]]></title>
+  <link>http://www.behance.net</link>
+  <item>
+    <title><![CDATA[?????????]]></title>
+    <link><![CDATA[https://www.behance.net/gallery/100000001/_]]></link>
+    <guid><![CDATA[https://www.behance.net/gallery/100000001/_]]></guid>
+    <description><![CDATA[<img src='https://mir-s3-cdn-cf.behance.net/projects/404/one.jpg' style='float:left; margin-right:15px;' /><br /> ]]></description>
+    <content:encoded><![CDATA[<img src='https://mir-s3-cdn-cf.behance.net/projects/404/one.jpg' style='float:left; margin-right:15px;' /><br /> ]]></content:encoded>
+  </item>
+  <item>
+    <title><![CDATA[???? Brand Identity ? 2026]]></title>
+    <link><![CDATA[https://www.behance.net/gallery/100000002/Brand-Identity]]></link>
+    <description><![CDATA[<img src='https://mir-s3-cdn-cf.behance.net/projects/404/two.jpg' /><br /> ]]></description>
+  </item>
+</channel>
+</rss>

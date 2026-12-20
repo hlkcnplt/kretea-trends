@@ -2,6 +2,7 @@ import Vibrant from 'node-vibrant';
 import axios from 'axios';
 import config from '../config/index.js';
 import { normalizeTags, FALLBACK_TAGS } from '../lib/tags.js';
+import { USER_AGENT } from '../lib/http.js';
 
 let aiModelUrl = config.aiModelUrl;
 let aiModelName = config.aiModelName;
@@ -28,7 +29,8 @@ export async function fetchImage(url) {
   const response = await axios.get(url, {
     responseType: 'arraybuffer',
     timeout: 15000,
-    maxContentLength: MAX_IMAGE_BYTES
+    maxContentLength: MAX_IMAGE_BYTES,
+    headers: { 'User-Agent': USER_AGENT }
   });
   const contentType = response.headers['content-type'] || detectMimeType(url);
   const mimeType = contentType.split(';')[0].trim().toLowerCase();

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Siteinspire</title>
+    <item>
+      <title><![CDATA[Palé Hall]]></title>
+      <link>https://www.siteinspire.com/website/1-pale-hall</link>
+      <category domain="https://www.siteinspire.com/websites/category/minimal">Minimal</category>
+      <media:content url="https://r2.siteinspire.com/cdn-cgi/image/width=1600,height=1000/abc.jpg" type="image/jpeg" width="1600" height="1000" medium="image" />
+      <media:content url="https://r2.siteinspire.com/cdn-cgi/image/width=1600,height=1600/abc.jpg" type="image/jpeg" width="1600" height="1600" medium="image" />
+      <description><![CDATA[
+      ]]></description>
+    </item>
+  </channel>
+</rss>

@@ -1,5 +1,5 @@
 import dotenv from "dotenv";
-import { parseBool } from "../lib/env.js";
+import { parseBool, parseList } from "../lib/env.js";
 dotenv.config();
 
 const config = {
@@ -11,6 +11,13 @@ const config = {
   aiModelName: process.env.AI_MODEL_NAME,
   aiApiKey: process.env.AI_API_KEY || "no-key",
   dryRun: parseBool(process.env.DRY_RUN, false),
+  // Exit after a single run instead of looping on SCHEDULE_INTERVAL_MS (cron, manual runs).
+  runOnce: parseBool(process.env.RUN_ONCE, false),
+  // Comma-separated RSS source names; empty = all (see src/sources/rss.js).
+  rssSources: parseList(process.env.RSS_SOURCES),
+  rssMaxItemsPerSource: parseInt(process.env.RSS_MAX_ITEMS_PER_SOURCE) || 15,
+  // Legacy Puppeteer scrapers (bot-blocked by the sites, need Chromium). Off by default.
+  enablePuppeteerScrapers: parseBool(process.env.ENABLE_PUPPETEER_SCRAPERS, false),
 };
 
 function isHttpUrl(value) {

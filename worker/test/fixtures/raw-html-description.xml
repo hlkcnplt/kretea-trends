@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+	<channel>
+		<title>Raw HTML description</title>
+		<item>
+			<title>Example | Collaborative AI</title>
+			<description>
+				<a href="https://land-book.com/websites/1-example">
+					<img src="https://cdn.land-book.com/image/0x0:2880x4320/600x0/filters:format(jpeg)/website/1/shot?signature=abc&amp;v=2" alt="Example" />
+				</a>
+			</description>
+			<guid>https://land-book.com/websites/1-example</guid>
+			<link>https://land-book.com/websites/1-example</link>
+		</item>
+	</channel>
+</rss>

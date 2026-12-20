@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+	<title>Minimal Gallery</title>
+	<item>
+		<title>mathi Inc.</title>
+		<link>https://minimal.gallery/mathi/</link>
+		<dc:creator><![CDATA[Kris]]></dc:creator>
+		<guid isPermaLink="false">https://minimal.gallery/?p=1</guid>
+		<description><![CDATA[<p><img width="1920" height="1066" src="https://minimal.gallery/wp-content/uploads/2026/11/mathi.jpg" class="attachment-full" alt="" srcset="https://minimal.gallery/wp-content/uploads/2026/11/mathi.jpg 1920w, https://minimal.gallery/wp-content/uploads/2026/11/mathi-768x426.jpg 768w" /></p>]]></description>
+	</item>
+</channel>
+</rss>

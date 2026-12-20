@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Atom</title>
+  <entry>
+    <title type="html">Atom Entry</title>
+    <link rel="enclosure" href="https://example.com/file.zip"/>
+    <link rel="alternate" href="https://example.com/entry/1"/>
+    <content type="html">&lt;img src="/images/one.png"&gt;</content>
+  </entry>
+</feed>

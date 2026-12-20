@@ -1,6 +1,4 @@
-import { scrapeAwwwards } from "./scrapers/awwwards.js";
-import { scrapeDribbble } from "./scrapers/dribbble.js";
-import { scrapeBehance } from "./scrapers/behance.js";
+import { collectRssTrends, selectSources } from "./sources/rss.js";
 import { sendTrendToApi, trendExists } from "./services/api.js";
 import config, { validateConfig } from "./config/index.js";
 
@@ -44,26 +42,44 @@ async function processSource(scraperFunction) {
   }
 }
 
-async function runAllScrapers() {
+// Opt-in only: loaded lazily so a default (RSS-only) run needs no Chromium.
+async function puppeteerScrapers() {
+  const [{ scrapeAwwwards }, { scrapeDribbble }, { scrapeBehance }] = await Promise.all([
+    import("./scrapers/awwwards.js"),
+    import("./scrapers/dribbble.js"),
+    import("./scrapers/behance.js"),
+  ]);
+  return [scrapeAwwwards, scrapeDribbble, scrapeBehance];
+}
+
+async function runAllScrapers(rssSources) {
   console.log(`[${new Date().toISOString()}] Starting daily scraper job...`);
-  await processSource(scrapeAwwwards);
-  await processSource(scrapeDribbble);
-  await processSource(scrapeBehance);
+  const feeds = await collectRssTrends(rssSources, { maxItems: config.rssMaxItemsPerSource });
+  for (const { trends } of feeds) {
+    await processSource(async () => trends);
+  }
+  if (config.enablePuppeteerScrapers) {
+    for (const scraper of await puppeteerScrapers()) {
+      await processSource(scraper);
+    }
+  }
   console.log(`[${new Date().toISOString()}] Scraper job completed.`);
 }
 
 async function main() {
   validateConfig();
+  const rssSources = selectSources(config.rssSources);
   console.log("KRETEA-TRENDS Worker initialized.");
   await initIntelligence();
 
   // Schedule the next run only after the previous one finished (no overlap).
   for (;;) {
     try {
-      await runAllScrapers();
+      await runAllScrapers(rssSources);
     } catch (err) {
       console.error("Scraper job failed:", err);
     }
+    if (config.runOnce) return;
     console.log(`Scheduling next run in ${config.scheduleIntervalMs}ms...`);
     await new Promise((resolve) => setTimeout(resolve, config.scheduleIntervalMs));
   }
