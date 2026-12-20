@@ -8,9 +8,10 @@ Three services work together:
 
 | Service | Stack | Role |
 |---|---|---|
-| `api` | Java 17, Spring Boot 3 | Ingests, stores, and serves trend data via REST |
+| `api-rs` | Rust on AWS Lambda (arm64) | Production API: ingests, stores and serves trend data via REST |
+| DynamoDB | AWS, provisioned within the always-free tier | Production storage |
 | `worker` | Node.js 20, Puppeteer | Scrapes Awwwards, Dribbble, and Behance on a 24h schedule |
-| `postgres` | PostgreSQL (17 in production) | Persistent storage |
+| `api` + Postgres | Java 17, Spring Boot 3, PostgreSQL 17 | The original API; kept for local development and self-hosting with `deploy/` |
 
 The worker scrapes visual sources, runs each image through a local LLM (via an OpenAI-compatible endpoint like LM Studio or Ollama) to extract style tags and dominant colors, then POSTs results to the API.
 
@@ -27,10 +28,14 @@ GET  /v1/trends/exists     — Worker → API. ?sourceUrl=... → {"exists": tru
 
 ## Deployment
 
-Production runs on one small VM (AWS Lightsail, 1 GB) with the stack in [`deploy/`](deploy/README.md):
-Postgres 17, the API and Caddy for HTTPS, plus a nightly database backup. The worker runs on a
-separate machine next to the local LLM and posts to the public API. See `deploy/README.md` for
-setup, updates, backups and restores.
+Production is serverless and costs nothing at this scale: the Rust API in [`api-rs/`](api-rs) runs
+on AWS Lambda behind a Function URL, with data in one DynamoDB table whose provisioned capacity sits
+inside the always-free limits (it throttles instead of billing). Everything is defined in
+CloudFormation in [`deploy/aws/`](deploy/aws/README.md). The worker runs on a separate machine next
+to the local LLM and posts to the public API.
+
+[`deploy/`](deploy/README.md) still holds a Docker Compose stack (Postgres, the Java API, Caddy and
+nightly backups) for anyone who wants to self-host on one VM.
 
 ## Running locally
 
@@ -125,6 +130,8 @@ kretea-trends/
 │       ├── services/     api.js, intelligence.js
 │       ├── lib/          tags.js, srcset.js, env.js (pure logic, tested)
 │       └── config/       index.js
-├── deploy/               Production stack (Postgres, API, Caddy, backups) for one VM
+├── api-rs/               Rust Lambda API (production)
+├── deploy/aws/           CloudFormation for the Lambda + DynamoDB stack
+├── deploy/               Self-host stack (Postgres, Java API, Caddy, backups) for one VM
 └── docker-compose.yml    Local development stack
 ```
