@@ -3,11 +3,22 @@ import config, { validateConfig } from "./config/index.js";
 import { initIntelligence, tagUsage } from "./services/intelligence.js";
 import { runJob } from "./job.js";
 
+// Opt-in only: loaded lazily so a default (RSS-only) run needs no Chromium.
+async function puppeteerScrapers() {
+  const [{ scrapeAwwwards }, { scrapeDribbble }, { scrapeBehance }] = await Promise.all([
+    import("./scrapers/awwwards.js"),
+    import("./scrapers/dribbble.js"),
+    import("./scrapers/behance.js"),
+  ]);
+  return [scrapeAwwwards, scrapeDribbble, scrapeBehance];
+}
+
 async function main() {
   validateConfig();
   const rssSources = selectSources(config.rssSources);
   console.log("KRETEA-TRENDS Worker initialized.");
   await initIntelligence();
+  const extraScrapers = config.enablePuppeteerScrapers ? await puppeteerScrapers() : [];
 
   // Schedule the next run only after the previous one finished (no overlap).
   for (;;) {
@@ -15,7 +26,7 @@ async function main() {
       await runJob(rssSources, {
         rssMaxItemsPerSource: config.rssMaxItemsPerSource,
         maxNewItems: config.maxNewItemsPerRun,
-        enablePuppeteerScrapers: config.enablePuppeteerScrapers,
+        extraScrapers,
       });
       console.log(`[AI] Usage so far: ${JSON.stringify(tagUsage())}`);
     } catch (err) {

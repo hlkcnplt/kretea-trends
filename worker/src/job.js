@@ -4,22 +4,13 @@ import { fetchImage, extractColors, generateDesignTags } from "./services/intell
 
 const defaultDeps = { collectRssTrends, trendExists, fetchImage, extractColors, generateDesignTags, sendTrendToApi };
 
-// Opt-in only: loaded lazily so a default (RSS-only) run needs no Chromium.
-async function puppeteerScrapers() {
-  const [{ scrapeAwwwards }, { scrapeDribbble }, { scrapeBehance }] = await Promise.all([
-    import("./scrapers/awwwards.js"),
-    import("./scrapers/dribbble.js"),
-    import("./scrapers/behance.js"),
-  ]);
-  return [scrapeAwwwards, scrapeDribbble, scrapeBehance];
-}
-
 // One scrape run: every feed, each new item through image -> colours -> tags -> ingest.
 // maxNewItems (0 = unlimited) caps the items that reach the costly AI step;
+// extraScrapers: async functions returning trends (the opt-in Puppeteer scrapers).
 // shouldStop() lets the caller end the run early (e.g. Lambda time running out).
 // Resolves to counters for logs; never throws for a single bad item or feed.
 export async function runJob(rssSources, {
-  rssMaxItemsPerSource, maxNewItems = 0, enablePuppeteerScrapers = false,
+  rssMaxItemsPerSource, maxNewItems = 0, extraScrapers = [],
   shouldStop = () => false, deps = defaultDeps,
 } = {}) {
   const stats = { candidates: 0, known: 0, processed: 0, ingested: 0, failed: 0, stoppedEarly: false, capped: false };
@@ -81,11 +72,9 @@ export async function runJob(rssSources, {
     if (!canContinue()) break;
     await processSource(async () => trends);
   }
-  if (enablePuppeteerScrapers) {
-    for (const scraper of await puppeteerScrapers()) {
-      if (!canContinue()) break;
-      await processSource(scraper);
-    }
+  for (const scraper of extraScrapers) {
+    if (!canContinue()) break;
+    await processSource(scraper);
   }
   console.log(`[${new Date().toISOString()}] Scraper job completed: ${JSON.stringify(stats)}`);
   return stats;

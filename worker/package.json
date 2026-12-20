@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:lambda": "esbuild src/lambda.js --bundle --platform=node --target=node22 --format=esm --outfile=dist/lambda/index.mjs --external:puppeteer --minify --legal-comments=none --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\""
   },
   "keywords": [],
   "author": "",
