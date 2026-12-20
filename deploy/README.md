@@ -10,7 +10,7 @@ cp .env.example .env && nano .env      # API_HOST, POSTGRES_PASSWORD, KRETEA_AUT
 sudo docker compose up -d --build
 ```
 
-Update: `git pull && sudo docker compose up -d --build`.
+Update: `git pull && sudo docker compose up -d --build`. `sudo docker compose ps` shows the API as `healthy` once `/health` answers (allow up to 2 minutes after a start).
 
 The API creates its tables on first start (Hibernate `ddl-auto=update`). To restore a dump instead:
 
