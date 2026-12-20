@@ -44,3 +44,6 @@ docker-compose.override.yml
 
 # ====== Deploy ======
 deploy/backups/
+
+# ====== Rust Lambda API ======
+api-rs/target/
