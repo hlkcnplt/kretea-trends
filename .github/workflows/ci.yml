@@ -35,3 +35,20 @@ jobs:
           PUPPETEER_SKIP_DOWNLOAD: "true"
       - run: npm test
         working-directory: worker
+
+  api-rs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: api-rs
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
